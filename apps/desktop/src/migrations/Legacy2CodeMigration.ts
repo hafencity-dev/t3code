@@ -528,11 +528,11 @@ const prepareWorkspaceImport = Effect.fn("desktop.legacy2code.prepareWorkspaceIm
     if (selected === undefined) {
       return yield* (
         firstDecodeFailure ??
-          new Legacy2CodeMigrationError({
-            operation: "decode-workspace",
-            path: snapshotPath,
-            cause: new Error("No legacy workspace snapshot could be decoded."),
-          })
+        new Legacy2CodeMigrationError({
+          operation: "decode-workspace",
+          path: snapshotPath,
+          cause: new Error("No legacy workspace snapshot could be decoded."),
+        })
       );
     }
 

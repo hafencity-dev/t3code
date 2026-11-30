@@ -158,28 +158,27 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
         </SharedTooltipTrigger>
       ) : null}
       {showSourceControlControl ? (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Toggle
-                className="shrink-0 [-webkit-app-region:no-drag]"
-                pressed={sourceControlOpen}
-                onPressedChange={onToggleSourceControl}
-                aria-label="Toggle source control"
-                variant="ghost"
-                size="sm"
-                disabled={!sourceControlAvailable}
-              >
-                <GitBranchIcon className="size-3.5" />
-              </Toggle>
-            }
-          />
-          <TooltipPopup side="bottom">
-            {sourceControlAvailable
-              ? `Toggle source control (${sourceControlShortcutLabel})`
-              : "Source control is unavailable"}
-          </TooltipPopup>
-        </Tooltip>
+        <SharedTooltipTrigger
+          render={<span className="flex shrink-0" />}
+          label={
+            sourceControlAvailable
+              ? gt("Toggle source control ({shortcut})", { shortcut: sourceControlShortcutLabel })
+              : gt("Source control is unavailable")
+          }
+          side="bottom"
+        >
+          <Toggle
+            className="shrink-0 [-webkit-app-region:no-drag]"
+            pressed={sourceControlOpen}
+            onPressedChange={onToggleSourceControl}
+            aria-label={gt("Toggle source control")}
+            variant="ghost"
+            size="sm"
+            disabled={!sourceControlAvailable}
+          >
+            <GitBranchIcon className="size-3.5" />
+          </Toggle>
+        </SharedTooltipTrigger>
       ) : null}
     </div>
   );

@@ -13287,5 +13287,8 @@
   "99f34b9687dd3852": "Este provedor está instalado, mas desativado para novas sessões no 2code.",
   "e0b695b1be6c2ab7": "Roteamento de modelos",
   "bcdd5a1286c75b62": "Início do {app}",
-  "605946a1aaa847e6": "App / servidor"
+  "605946a1aaa847e6": "App / servidor",
+  "766b4423685e6525": "Mostrar ou ocultar o controle de versão ({shortcut})",
+  "eb09ad7eeb30bf83": "O controle de versão está indisponível",
+  "de8ef328f2d936a7": "Mostrar ou ocultar o controle de versão"
 }

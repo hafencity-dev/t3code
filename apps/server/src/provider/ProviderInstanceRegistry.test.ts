@@ -936,7 +936,7 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
   );
 
   const makeClaudeCacheFixture = Effect.fnUntraced(function* (
-    state: "ready" | "signed-out" | "usage-failed" | "rate-limited",
+    state: "ready" | "signed-out" | "usage-failed" | "rate-limited" | "weekly-only",
   ) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -952,6 +952,9 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
           enabled: true,
           environment: [
             { name: "T3_CLAUDE_PROBE_LOG", value: probeLog, sensitive: false },
+            ...(state === "weekly-only"
+              ? [{ name: "T3_CLAUDE_WEEKLY_ONLY", value: "1", sensitive: false }]
+              : []),
             ...(state === "rate-limited"
               ? [
                   {
@@ -961,7 +964,7 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
                   },
                 ]
               : []),
-            ...(state === "ready"
+            ...(state === "ready" || state === "weekly-only"
               ? []
               : [
                   {
@@ -986,10 +989,34 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
     expect(instance).toBeDefined();
     return {
       refresh: instance!.snapshot.refresh,
+      refreshUsage: instance!.snapshot.refreshUsage!,
+      getSnapshot: instance!.snapshot.getSnapshot,
       recover: fs.writeFileString(recovered, ""),
       probeLog: fs.readFileString(probeLog),
     };
   });
+
+  it.effect.skipIf(windowsHost)(
+    "preserves measured weekly-only Claude usage and rate-limit backoff on limits-only refresh",
+    () =>
+      Effect.gen(function* () {
+        const ultra = yield* makeClaudeCacheFixture("weekly-only");
+        const initial = yield* ultra.refresh;
+        expect(initial.usageLimits?.sessionLimit).toBe("none");
+        yield* TestClock.adjust("1 second");
+        yield* ultra.refreshUsage;
+        const { usageLimits } = yield* ultra.getSnapshot;
+        expect(usageLimits?.sessionLimit).toBe("none");
+        expect(usageLimits?.probeCheckedAt).toBe(usageLimits?.checkedAt);
+        expect(usageLimits?.checkedAt).not.toBe(initial.usageLimits?.checkedAt);
+
+        const limited = yield* makeClaudeCacheFixture("rate-limited");
+        yield* limited.refresh;
+        yield* limited.refreshUsage;
+        const failed = yield* limited.getSnapshot;
+        expect(failed.usageLimits?.unavailable?.message).toContain("Retry-After: 1200 seconds");
+      }).pipe(Effect.provide(layerTest)),
+  );
 
   for (const state of ["signed-out", "usage-failed", "rate-limited"] as const) {
     it.effect.skipIf(windowsHost)(

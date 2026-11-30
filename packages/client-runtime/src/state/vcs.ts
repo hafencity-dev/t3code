@@ -381,10 +381,7 @@ export function createVcsEnvironmentAtoms<R, E>(
     readonly environmentId: EnvironmentId;
     readonly input: VcsListRefsInput;
   }) => listRefsFamily(JSON.stringify([target.environmentId, target.input]));
-  const invalidateRefs = (
-    target: { readonly environmentId: EnvironmentId; readonly input: { readonly cwd: string } },
-    registry: AtomRegistry.AtomRegistry,
-  ) =>
+  const invalidateRefs = (target: VcsRefsTarget, registry: AtomRegistry.AtomRegistry) =>
     serverPushesRevisions(options.capabilities, registry, target.environmentId)
       ? Effect.void
       : invalidateRepository(registry, {

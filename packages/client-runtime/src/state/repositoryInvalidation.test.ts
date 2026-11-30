@@ -201,6 +201,7 @@ const makeClient = Effect.fn("makeClient")(function* (options: {
     ready: Effect.void,
     probe: Effect.void,
     inboundFrames: Effect.succeed(0),
+    awaitingReply: Effect.succeed(false),
     closed: Effect.never,
   });
   const session = yield* SubscriptionRef.make(Option.some(makeSession()));

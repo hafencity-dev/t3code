@@ -13295,5 +13295,8 @@
   "99f34b9687dd3852": "Ten dostawca jest zainstalowany, ale wyłączony dla nowych sesji w 2code.",
   "e0b695b1be6c2ab7": "Wybór modeli",
   "bcdd5a1286c75b62": "Katalog domowy {app}",
-  "605946a1aaa847e6": "Aplikacja / serwer"
+  "605946a1aaa847e6": "Aplikacja / serwer",
+  "766b4423685e6525": "Pokaż lub ukryj kontrolę wersji ({shortcut})",
+  "eb09ad7eeb30bf83": "Kontrola wersji jest niedostępna",
+  "de8ef328f2d936a7": "Pokaż lub ukryj kontrolę wersji"
 }

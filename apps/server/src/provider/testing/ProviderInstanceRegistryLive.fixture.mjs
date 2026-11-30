@@ -10,6 +10,7 @@ if (process.argv.includes("--version")) {
   process.stdout.write("claude 2.1.219\n");
   process.exit(0);
 }
+const weeklyOnly = Boolean(process.env.T3_CLAUDE_WEEKLY_ONLY);
 const loginMarker = process.env.T3_CLAUDE_LOGIN_MARKER;
 const signedOut = loginMarker !== undefined && !NodeFS.existsSync(loginMarker);
 if (process.env.T3_CLAUDE_PROBE_LOG)
@@ -58,13 +59,18 @@ lines.on("line", (line) => {
           request_id: message.request_id,
           response: {
             session: {},
-            subscription_type: "pro",
+            subscription_type: weeklyOnly ? "ultra" : "pro",
             rate_limits_available: true,
             rate_limits: {
-              five_hour: {
-                utilization: marker && NodeFS.existsSync(marker) ? 0 : 100,
-                resets_at: null,
-              },
+              ...(weeklyOnly
+                ? { seven_day: { utilization: 25, resets_at: "2027-01-01T00:00:00.000Z" } }
+                : {}),
+              five_hour: weeklyOnly
+                ? null
+                : {
+                    utilization: marker && NodeFS.existsSync(marker) ? 0 : 100,
+                    resets_at: null,
+                  },
             },
           },
         },

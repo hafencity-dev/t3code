@@ -29,12 +29,14 @@ import {
 } from "../../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import { ProviderDriverError } from "../Errors.ts";
 import { claudeUsageReader } from "./claudeUsage.ts";
-import { makeClaudeScopedLimitNames, recordClaudeUsageResponse } from "../claudeUsageLimits.ts";
+import { makeClaudeScopedLimitNames } from "../claudeUsageLimits.ts";
 import * as ClaudeResetCredits from "../claudeResetCredits.ts";
 import * as ResetCreditCoordinator from "../resetCreditCoordinator.ts";
 import {
   checkClaudeProviderStatus,
   makePendingClaudeProvider,
+  measureClaudeProbeUsage,
+  readClaudeProbeAccount,
   probeClaudeCapabilities,
   probeClaudeWorkspaceSnapshot,
   type ClaudeCapabilitiesProbe,
@@ -365,11 +367,18 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         !capabilities.apiKeySource &&
         !processEnv.CLAUDE_CODE_OAUTH_TOKEN?.trim();
       const workspaceId = usesSavedOAuth ? yield* readOrganizationId : undefined;
+      const { authMetadata, usageSubscriptionType } = yield* readClaudeProbeAccount(
+        effectiveConfig,
+        capabilities,
+        processEnv,
+        stateDir,
+      );
       const auth =
         capabilities.email || workspaceId
           ? {
               ...(capabilities.email ? { email: capabilities.email } : {}),
               ...(workspaceId ? { workspaceId } : {}),
+              ...(authMetadata?.label ? { label: authMetadata.label } : {}),
             }
           : undefined;
       const switchedAccount =
@@ -383,16 +392,12 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         yield* Ref.set(lastGoodCapabilities, undefined);
         yield* Cache.invalidateAll(capabilitiesProbeCache);
       }
-      if (!capabilities.usage) {
-        return {
-          usageLimits: makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed" }),
-          ...(auth ? { auth } : {}),
-        };
-      }
-      const usageLimits = yield* recordClaudeUsageResponse(scopedLimitNames, {
-        response: capabilities.usage,
-        checkedAt: capabilities.usageCheckedAt ?? checkedAt,
-      });
+      const usageLimits = yield* measureClaudeProbeUsage(
+        capabilities,
+        checkedAt,
+        usageSubscriptionType,
+        scopedLimitNames,
+      );
       // Reset credits need Claude's sign-in token, which T3 reads only with usage access.
       const resetCredits =
         usesSavedOAuth && !usageLimits.unavailable && version && (yield* usageAccess)

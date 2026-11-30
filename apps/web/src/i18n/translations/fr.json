@@ -13287,5 +13287,8 @@
   "99f34b9687dd3852": "Ce fournisseur est installé mais désactivé pour les nouvelles sessions dans 2code.",
   "e0b695b1be6c2ab7": "Routage des modèles",
   "bcdd5a1286c75b62": "Accueil {app}",
-  "605946a1aaa847e6": "Application / serveur"
+  "605946a1aaa847e6": "Application / serveur",
+  "766b4423685e6525": "Afficher ou masquer le contrôle de version ({shortcut})",
+  "eb09ad7eeb30bf83": "Le contrôle de version est indisponible",
+  "de8ef328f2d936a7": "Afficher ou masquer le contrôle de version"
 }

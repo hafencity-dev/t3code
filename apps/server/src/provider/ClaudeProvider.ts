@@ -684,6 +684,74 @@ export const probeClaudeWorkspaceSnapshot = Effect.fn("probeClaudeWorkspaceSnaps
   };
 });
 
+export const readClaudeProbeAccount = Effect.fn("readClaudeProbeAccount")(function* (
+  claudeSettings: ClaudeSettings,
+  capabilities: ClaudeCapabilitiesProbe,
+  resolvedEnvironment: NodeJS.ProcessEnv,
+  cwd?: string,
+) {
+  // First-party account fields cannot verify custom endpoint credentials.
+  const baseUrl =
+    (yield* readClaudeSettingsEnv(claudeSettings, cwd, resolvedEnvironment)).ANTHROPIC_BASE_URL ??
+    resolvedEnvironment.ANTHROPIC_BASE_URL;
+  const customApiEndpoint = customClaudeApiEndpointHost(baseUrl) !== undefined;
+  const endpoint = customApiEndpoint ? URL.parse(baseUrl?.trim() ?? "")?.origin : undefined;
+  const subscriptionType = resolveClaudeUsageSubscriptionType(
+    capabilities.subscriptionType,
+    capabilities.usage?.subscription_type,
+  );
+  // A proxy's ANTHROPIC_AUTH_TOKEN reads as an API key; the endpoint is what the token is for.
+  const authMetadata =
+    apiProviderAuthMetadata(capabilities.apiProvider) ??
+    (customApiEndpoint
+      ? { type: "customEndpoint", label: "Custom API endpoint", ...(endpoint ? { endpoint } : {}) }
+      : undefined) ??
+    claudeAuthMetadata({
+      subscriptionType,
+      authMethod: capabilities.tokenSource,
+      apiKeySource: capabilities.apiKeySource,
+    });
+  const usageSubscriptionType =
+    !customApiEndpoint &&
+    (capabilities.apiProvider === undefined || capabilities.apiProvider === "firstParty") &&
+    authMetadata?.type !== "apiKey"
+      ? subscriptionType
+      : undefined;
+  return { customApiEndpoint, authMetadata, usageSubscriptionType };
+});
+
+export const measureClaudeProbeUsage = Effect.fn("measureClaudeProbeUsage")(function* (
+  capabilities: ClaudeCapabilitiesProbe,
+  checkedAt: string,
+  usageSubscriptionType: string | undefined,
+  scopedLimitNames?: Ref.Ref<ClaudeScopedLimitNames>,
+) {
+  const usageCheckedAt = capabilities.usageCheckedAt ?? checkedAt;
+  const usageLimits = !capabilities.usage
+    ? makeUnavailableUsageLimits({
+        checkedAt,
+        reason: "probeFailed",
+        ...(capabilities.usageFailure?.rateLimited
+          ? {
+              message: `Claude usage request rate limited (429). Retry-After: ${Math.max(0, Math.ceil((capabilities.usageFailure.retryAt - Date.parse(usageCheckedAt)) / 1000))} seconds.`,
+            }
+          : {}),
+      })
+    : scopedLimitNames
+      ? yield* recordClaudeUsageResponse(scopedLimitNames, {
+          response: capabilities.usage,
+          checkedAt: usageCheckedAt,
+          subscriptionType: usageSubscriptionType,
+        })
+      : claudeUsageResponseToLimits({
+          response: capabilities.usage,
+          checkedAt: usageCheckedAt,
+          subscriptionType: usageSubscriptionType,
+        }).limits;
+  // fork: a cached measurement or a runtime event may be older than its snapshot.
+  return { ...usageLimits, probeCheckedAt: usageCheckedAt };
+});
+
 export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(function* (
   claudeSettings: ClaudeSettings,
   resolveCapabilities?: (
@@ -848,12 +916,12 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
     });
   }
 
-  // First-party account fields cannot verify custom endpoint credentials.
-  const baseUrl =
-    (yield* readClaudeSettingsEnv(claudeSettings, cwd, resolvedEnvironment)).ANTHROPIC_BASE_URL ??
-    resolvedEnvironment.ANTHROPIC_BASE_URL;
-  const customApiEndpoint = customClaudeApiEndpointHost(baseUrl) !== undefined;
-  const endpoint = customApiEndpoint ? URL.parse(baseUrl?.trim() ?? "")?.origin : undefined;
+  const { customApiEndpoint, authMetadata, usageSubscriptionType } = yield* readClaudeProbeAccount(
+    claudeSettings,
+    capabilities,
+    resolvedEnvironment,
+    cwd,
+  );
   if (!customApiEndpoint && claudeAuthStatus(capabilities) === "unauthenticated") {
     const path = yield* Path.Path;
     const configDir = (yield* makeClaudeEnvironment(claudeSettings, resolvedEnvironment))
@@ -879,49 +947,12 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
     });
   }
 
-  const subscriptionType = resolveClaudeUsageSubscriptionType(
-    capabilities.subscriptionType,
-    capabilities.usage?.subscription_type,
+  const usageLimits = yield* measureClaudeProbeUsage(
+    capabilities,
+    checkedAt,
+    usageSubscriptionType,
+    scopedLimitNames,
   );
-  // A proxy's ANTHROPIC_AUTH_TOKEN reads as an API key; the endpoint is what the token is for.
-  const authMetadata =
-    apiProviderAuthMetadata(capabilities.apiProvider) ??
-    (customApiEndpoint
-      ? { type: "customEndpoint", label: "Custom API endpoint", ...(endpoint ? { endpoint } : {}) }
-      : undefined) ??
-    claudeAuthMetadata({
-      subscriptionType,
-      authMethod: capabilities.tokenSource,
-      apiKeySource: capabilities.apiKeySource,
-    });
-  const usageSubscriptionType =
-    !customApiEndpoint &&
-    (capabilities.apiProvider === undefined || capabilities.apiProvider === "firstParty") &&
-    authMetadata?.type !== "apiKey"
-      ? subscriptionType
-      : undefined;
-  const usageCheckedAt = capabilities.usageCheckedAt ?? checkedAt;
-  const usageLimits = !capabilities.usage
-    ? makeUnavailableUsageLimits({
-        checkedAt,
-        reason: "probeFailed",
-        ...(capabilities.usageFailure?.rateLimited
-          ? {
-              message: `Claude usage request rate limited (429). Retry-After: ${Math.max(0, Math.ceil((capabilities.usageFailure.retryAt - Date.parse(usageCheckedAt)) / 1000))} seconds.`,
-            }
-          : {}),
-      })
-    : scopedLimitNames
-      ? yield* recordClaudeUsageResponse(scopedLimitNames, {
-          response: capabilities.usage,
-          checkedAt: usageCheckedAt,
-          subscriptionType: usageSubscriptionType,
-        })
-      : claudeUsageResponseToLimits({
-          response: capabilities.usage,
-          checkedAt: usageCheckedAt,
-          subscriptionType: usageSubscriptionType,
-        }).limits;
   const resetCredits =
     resolveResetCredits &&
     capabilities.subscriptionType &&
@@ -950,8 +981,6 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
       ...(versionUpgradeMessage ? { message: versionUpgradeMessage } : {}),
       usageLimits: {
         ...usageLimits,
-        // fork: cached probes retain their original measurement time; runtime events have no proof.
-        probeCheckedAt: usageCheckedAt,
         ...(resetCredits ? { resetCredits } : {}),
       },
     },

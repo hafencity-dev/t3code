@@ -650,7 +650,11 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
                         value && !DEVTOOLS_PORT_ARGUMENT.test(row.command)
                           ? {
                               threadId: ThreadId.make(value),
-                              isAgentCli: isServerSpawnedChild(row.parent, process.pid, launcherPid),
+                              isAgentCli: isServerSpawnedChild(
+                                row.parent,
+                                process.pid,
+                                launcherPid,
+                              ),
                             }
                           : null;
                       return [pid, listener] as const;

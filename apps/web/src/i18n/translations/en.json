@@ -13295,5 +13295,8 @@
   "99f34b9687dd3852": "This provider is installed but disabled for new sessions in 2code.",
   "e0b695b1be6c2ab7": "Model Routing",
   "bcdd5a1286c75b62": "{app} home",
-  "605946a1aaa847e6": "App / server"
+  "605946a1aaa847e6": "App / server",
+  "766b4423685e6525": "Toggle source control ({shortcut})",
+  "eb09ad7eeb30bf83": "Source control is unavailable",
+  "de8ef328f2d936a7": "Toggle source control"
 }

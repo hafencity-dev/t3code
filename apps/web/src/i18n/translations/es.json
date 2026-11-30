@@ -13282,5 +13282,8 @@
   "99f34b9687dd3852": "Este proveedor está instalado, pero desactivado para las nuevas sesiones de 2code.",
   "e0b695b1be6c2ab7": "Enrutamiento de modelos",
   "bcdd5a1286c75b62": "Inicio de {app}",
-  "605946a1aaa847e6": "Aplicación / servidor"
+  "605946a1aaa847e6": "Aplicación / servidor",
+  "766b4423685e6525": "Mostrar u ocultar el control de versiones ({shortcut})",
+  "eb09ad7eeb30bf83": "El control de versiones no está disponible",
+  "de8ef328f2d936a7": "Mostrar u ocultar el control de versiones"
 }

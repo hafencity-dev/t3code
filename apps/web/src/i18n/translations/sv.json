@@ -13294,5 +13294,8 @@
   "99f34b9687dd3852": "Leverantören är installerad men inaktiverad för nya sessioner i 2code.",
   "e0b695b1be6c2ab7": "Modellroutning",
   "bcdd5a1286c75b62": "{app} start",
-  "605946a1aaa847e6": "App / server"
+  "605946a1aaa847e6": "App / server",
+  "766b4423685e6525": "Visa eller dölj versionshanteringen ({shortcut})",
+  "eb09ad7eeb30bf83": "Versionshanteringen är inte tillgänglig",
+  "de8ef328f2d936a7": "Visa eller dölj versionshanteringen"
 }

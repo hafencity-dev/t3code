@@ -3293,6 +3293,7 @@ describe("VcsStatusBroadcaster", () => {
         Layer.provide(layerBackgroundPolicy(() => true)),
         Layer.provide(
           Layer.mock(GitWorkflowService.GitWorkflowService)({
+            readStatusRefreshRefs: () => Effect.succeed(null),
             readStatusPoll: () => Effect.succeed(null),
             readRefSnapshot: () => Effect.succeed(null),
             localStatus: () =>
@@ -3453,6 +3454,7 @@ describe("VcsStatusBroadcaster", () => {
         Layer.provide(layerBackgroundPolicy(() => true)),
         Layer.provide(
           Layer.mock(GitWorkflowService.GitWorkflowService)({
+            readStatusRefreshRefs: () => Effect.succeed(null),
             readStatusPoll: () => Effect.succeed(null),
             readRefSnapshot: () => Effect.succeed(null),
             localStatus: () =>
