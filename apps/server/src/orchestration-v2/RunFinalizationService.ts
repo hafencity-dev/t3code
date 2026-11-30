@@ -179,7 +179,10 @@ export const layerObserver = Layer.effect(
       refresh: Effect.fn("RunFinalizationService.refresh")(
         function* ({ cwd, threadId, runId }) {
           const [, local] = yield* Effect.all(
-            [workspaceEntries.refresh(cwd), vcsStatus.refreshLocalStatus(cwd, ["worktree"])],
+            [
+              workspaceEntries.refresh(cwd, "passive"),
+              vcsStatus.refreshLocalStatus(cwd, ["worktree"]),
+            ],
             { concurrency: "unbounded" },
           );
           const thread = yield* projections.getThreadShell(threadId);

@@ -106,6 +106,7 @@ export function useUpdateEverything(
 
   return {
     hasUpdates: servers.length > 0 || providers.machines.length > 0,
+    machines,
     ...view,
     // fork: the local 2code release and remote runtime can have different versions.
     runtimeVersion: localUpdateVersion
