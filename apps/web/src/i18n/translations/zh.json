@@ -21417,6 +21417,7 @@
   "466fedece1f482ae": "模型",
   "b04d07a7e53f477b": "用于转写你的听写内容的 OpenRouter 模型。",
   "e7099a2abf7a2773": "tts 文字转语音 朗读 语音 播放 Grok OpenRouter ElevenLabs",
+  "9cbfb8fc9be6b579": ["正在监视拉取请求 ", ["references"]],
   "2205f2a2ac537a52": "版本不一致。请让客户端和服务器使用相同的 2code 版本。",
   "31ac3cfad9ab87be": ["2code 无法在 ", ["platform"], "-", ["arch"], " 上自动安装中继客户端。"],
   "bf5cea094cd09441": "正在加载文件差异…",

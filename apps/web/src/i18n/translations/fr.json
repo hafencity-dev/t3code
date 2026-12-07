@@ -23080,6 +23080,7 @@
   "466fedece1f482ae": "Modèle",
   "b04d07a7e53f477b": "Le modèle OpenRouter qui transcrit votre dictée.",
   "e7099a2abf7a2773": "tts synthèse vocale parler lecture à voix haute voix lecture Grok OpenRouter ElevenLabs",
+  "9cbfb8fc9be6b579": ["Suivi des demandes de fusion ", ["references"]],
   "2205f2a2ac537a52": "Versions incompatibles. Essayez d’aligner le client et le serveur sur la même version de 2code.",
   "31ac3cfad9ab87be": [
     "2code ne peut pas installer automatiquement le client relais sur ",

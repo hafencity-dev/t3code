@@ -22683,6 +22683,7 @@
   "466fedece1f482ae": "Model",
   "b04d07a7e53f477b": "The OpenRouter model that transcribes your dictation.",
   "e7099a2abf7a2773": "tts text to speech speak read aloud Grok OpenRouter ElevenLabs voice playback",
+  "9cbfb8fc9be6b579": ["Watching pull requests ", ["references"]],
   "2205f2a2ac537a52": "Version mismatch. Try syncing the client and server to the same 2code version.",
   "31ac3cfad9ab87be": [
     "2code cannot install the relay client automatically on ",

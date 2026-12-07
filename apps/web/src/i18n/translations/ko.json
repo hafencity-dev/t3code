@@ -21794,6 +21794,7 @@
   "466fedece1f482ae": "모델",
   "b04d07a7e53f477b": "받아쓰기를 전사하는 OpenRouter 모델입니다.",
   "e7099a2abf7a2773": "tts 텍스트 음성 변환 소리 내어 읽기 음성 재생 Grok OpenRouter ElevenLabs",
+  "9cbfb8fc9be6b579": ["풀 리퀘스트 ", ["references"], " 감시 중"],
   "2205f2a2ac537a52": "버전이 일치하지 않습니다. 클라이언트와 서버를 같은 2code 버전으로 맞춰 보세요.",
   "31ac3cfad9ab87be": [
     "2code는 ",

@@ -21961,6 +21961,7 @@
   "466fedece1f482ae": "モデル",
   "b04d07a7e53f477b": "音声入力を文字起こしする OpenRouter のモデル。",
   "e7099a2abf7a2773": "tts 音声合成 読み上げ 音声 再生 Grok OpenRouter ElevenLabs",
+  "9cbfb8fc9be6b579": ["プルリクエスト ", ["references"], " を監視中"],
   "2205f2a2ac537a52": "バージョンが一致しません。クライアントとサーバーを同じ 2code バージョンに揃えてください。",
   "31ac3cfad9ab87be": [
     "2code は ",

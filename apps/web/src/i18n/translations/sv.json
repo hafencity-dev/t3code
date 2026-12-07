@@ -22818,6 +22818,7 @@
   "466fedece1f482ae": "Modell",
   "b04d07a7e53f477b": "OpenRouter-modellen som transkriberar din diktering.",
   "e7099a2abf7a2773": "tts text till tal uppläsning läs upp röst uppspelning Grok OpenRouter ElevenLabs",
+  "9cbfb8fc9be6b579": ["Bevakar pull requests ", ["references"]],
   "2205f2a2ac537a52": "Versionerna matchar inte. Försök synka klienten och servern till samma 2code-version.",
   "31ac3cfad9ab87be": [
     "2code kan inte installera reläklienten automatiskt på ",
