@@ -6,7 +6,7 @@ import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cli
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Atom } from "effect/reactivity";
 
-import { APP_VERSION } from "~/branding";
+import { APP_VERSION, USES_2CODE_UPDATE_FEED } from "~/branding";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { isElectron } from "~/env";
 import { useEnvironments } from "~/state/environments";
@@ -87,9 +87,8 @@ export function useUpdateEverything(
   // ahead of it. Preview builds have no registry track. A managed fleet can install from an update
   // mirror that trails the registry, so it keeps the version this app found.
   // fork: 2code releases and npm runtime releases have independent version numbers.
-  const forkFeed = import.meta.env.T3CODE_DESKTOP_UPDATE_TAG_PREFIX === "2code-v";
   const registry = useAtomValue(
-    !forkFeed &&
+    !USES_2CODE_UPDATE_FEED &&
       lookUpNewest &&
       localUpdateVersion !== null &&
       cliReleaseChannelOf(APP_VERSION) !== "preview" &&
@@ -98,7 +97,7 @@ export function useUpdateEverything(
       : noRegistryLookupAtom,
   );
   const targetVersion = resolveFleetTargetVersion(
-    forkFeed ? APP_VERSION : (localUpdateVersion ?? APP_VERSION),
+    USES_2CODE_UPDATE_FEED ? APP_VERSION : (localUpdateVersion ?? APP_VERSION),
     AsyncResult.isSuccess(registry) ? (registry.value?.version ?? null) : null,
   );
   const { targets: servers, skipped } = channelSwitch

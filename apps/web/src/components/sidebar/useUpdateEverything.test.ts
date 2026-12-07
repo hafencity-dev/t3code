@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const fixtures = vi.hoisted(() => ({
+  uses2codeFeed: true,
   machines: [
     {
       environmentId: "remote",
@@ -25,7 +26,12 @@ vi.mock("gt-react", async (importOriginal) => ({
   useMessages: () => (text: string) => text,
 }));
 vi.mock("@effect/atom-react", () => ({ useAtomValue: (value: unknown) => value }));
-vi.mock("~/branding", () => ({ APP_VERSION: "0.0.50" }));
+vi.mock("~/branding", () => ({
+  APP_VERSION: "0.0.50",
+  get USES_2CODE_UPDATE_FEED() {
+    return fixtures.uses2codeFeed;
+  },
+}));
 vi.mock("~/env", () => ({ isElectron: true }));
 vi.mock("~/state/environments", () => ({
   useEnvironments: () => ({
@@ -63,6 +69,7 @@ import { useUpdateEverything } from "./useUpdateEverything";
 
 describe("2code update everything", () => {
   beforeEach(() => {
+    fixtures.uses2codeFeed = true;
     fixtures.machines[0]!.serverConfig.environment.serverVersion = "0.0.49";
   });
   it("plans remote runtime updates separately from the desktop release", () => {
@@ -74,6 +81,12 @@ describe("2code update everything", () => {
       app: "server",
       skipped: null,
     });
+  });
+
+  it("uses the offered app version on the upstream feed", () => {
+    fixtures.uses2codeFeed = false;
+    const update = useUpdateEverything("0.0.51");
+    expect(update.runtimeVersion).toBe("0.0.51");
   });
 
   it("does not update a current runtime just because the desktop release is newer", () => {

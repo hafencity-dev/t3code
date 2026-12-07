@@ -921,13 +921,16 @@ effectIt.effect.each(["linux-proc", "linux-lsof", "darwin"] as const)(
                   ),
                 );
               }
+              const withEnvironment = input.args.includes("-E");
+              const env = (value: string) => (withEnvironment ? ` ${value}` : "");
+              const threadEnv = (id: string) => env(`${PortScanner.AGENT_THREAD_ENV}=${id}`);
               return Effect.succeed(
                 processOutput(
-                  `  4242 1 node dev-a.js ${reused ? "PATH=/usr/bin" : `${PortScanner.AGENT_THREAD_ENV}=${threadA}`}\n` +
-                    `  4243 1 node dev-b.js ${PortScanner.AGENT_THREAD_ENV}=${threadB}\n` +
-                    "  4500 1 nginx PATH=/usr/bin\n" +
-                    `  4300 ${process.pid} claude ${PortScanner.AGENT_THREAD_ENV}=${cliThread}\n` +
-                    `  4400 4399 vite ${PortScanner.AGENT_THREAD_ENV}=${terminalThread}\n`,
+                  `  4242 1 node dev-a.js${reused ? env("PATH=/usr/bin") : threadEnv(threadA)}\n` +
+                    `  4243 1 node dev-b.js${threadEnv(threadB)}\n` +
+                    `  4500 1 nginx${env("PATH=/usr/bin")}\n` +
+                    `  4300 ${process.pid} claude${threadEnv(cliThread)}\n` +
+                    `  4400 4399 vite${threadEnv(terminalThread)}\n`,
                 ),
               );
             },
