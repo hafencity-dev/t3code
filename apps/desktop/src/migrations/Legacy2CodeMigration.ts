@@ -4,7 +4,6 @@ import {
   type Legacy2CodeImportManifest,
   type Legacy2CodeImportProject,
   type Legacy2CodeImportThread,
-  type Legacy2CodeClaudeCodexRouting,
 } from "@t3tools/shared/fork/legacy2codeImport";
 import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
@@ -22,8 +21,6 @@ const MIGRATION_DIRECTORY_NAME = "legacy-2code-electron-v1";
 export const LEGACY_2CODE_IMPORT_MANIFEST_NAME = "import.json";
 const LEGACY_WORKSPACE_SNAPSHOT_NAME = "workspace.snapshot.json";
 const LEGACY_WORKSPACE_BACKUP_SNAPSHOT_NAME = "workspace.backup.snapshot.json";
-const LEGACY_CODEX_AUTH_BACKUP_DIRECTORY_NAME = "codex-auth.snapshot";
-const MAX_CREDENTIAL_BYTES = 1024 * 1024;
 
 const { logInfo, logWarning } = DesktopObservability.makeComponentLogger("legacy-2code-migration");
 
@@ -36,9 +33,6 @@ const LegacyMigrationOperation = Schema.Literals([
   "hash-snapshot",
   "read-manifest",
   "write-manifest",
-  "read-codex-auth",
-  "write-codex-auth-backup",
-  "write-codex-auth-target",
 ]);
 const decodeUnknownJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 
@@ -55,16 +49,8 @@ export class Legacy2CodeMigrationError extends Schema.TaggedError<Legacy2CodeMig
   }
 }
 
-export type Legacy2CodeAuthMigrationStatus =
-  | "not-found"
-  | "no-valid-credentials"
-  | "copied"
-  | "already-present"
-  | "failed";
-
 export interface Legacy2CodeMigrationResult {
   readonly workspaceStatus: "not-found" | "prepared" | "already-prepared" | "failed";
-  readonly authStatus: Legacy2CodeAuthMigrationStatus;
   readonly projectCount: number;
   readonly threadCount: number;
   readonly skippedSessionCount: number;
@@ -73,7 +59,6 @@ export interface Legacy2CodeMigrationResult {
 interface LegacyWorkspaceProjection {
   readonly projects: ReadonlyArray<Legacy2CodeImportProject>;
   readonly threads: ReadonlyArray<Legacy2CodeImportThread>;
-  readonly claudeCodexRouting?: Legacy2CodeClaudeCodexRouting;
   readonly skippedSessions: number;
 }
 
@@ -203,24 +188,9 @@ const normalizeLegacyWorkspace = (value: unknown, path: Path.Path): LegacyWorksp
     );
   }
 
-  const settings = isRecord(value.settings) ? value.settings : undefined;
-  const routingModel = trimmedString(settings?.codexSubagentModel);
-  const hasRoutedClaudeSession = threads.some(
-    (thread) => thread.legacyRoute === "codex-via-claude" || thread.legacyRoute === "hybrid",
-  );
-  const claudeCodexRouting =
-    (settings?.claudeRoute === "hybrid" && settings.codexSubagents === true) ||
-    hasRoutedClaudeSession
-      ? {
-          enabled: true as const,
-          ...(routingModel === undefined ? {} : { model: routingModel }),
-        }
-      : undefined;
-
   return {
     projects,
     threads,
-    ...(claudeCodexRouting === undefined ? {} : { claudeCodexRouting }),
     skippedSessions,
   };
 };
@@ -260,11 +230,7 @@ const writePrivateFileAtomically = Effect.fn("desktop.legacy2code.writePrivateFi
     readonly fileSystem: FileSystem.FileSystem;
     readonly filePath: string;
     readonly contents: string;
-    readonly operation:
-      | "write-snapshot"
-      | "write-manifest"
-      | "write-codex-auth-backup"
-      | "write-codex-auth-target";
+    readonly operation: "write-snapshot" | "write-manifest";
   }): Effect.fn.Return<void, Legacy2CodeMigrationError> {
     const tempPath = `${input.filePath}.${process.pid}.tmp`;
     yield* Effect.gen(function* () {
@@ -286,152 +252,12 @@ const writePrivateFileAtomically = Effect.fn("desktop.legacy2code.writePrivateFi
   },
 );
 
-const isCodexCredential = (value: unknown): boolean => {
-  if (!isRecord(value)) return false;
-  const type = String(value.type ?? value.provider ?? "").toLowerCase();
-  return (
-    type === "codex" ||
-    (typeof value.refresh_token === "string" && typeof value.access_token === "string")
-  );
-};
-
-interface CredentialSnapshot {
-  readonly name: string;
-  readonly contents: string;
-}
-
-const readValidCredentialFiles = Effect.fn("desktop.legacy2code.readValidCredentialFiles")(
-  function* (input: {
-    readonly fileSystem: FileSystem.FileSystem;
-    readonly directory: string;
-  }): Effect.fn.Return<ReadonlyArray<CredentialSnapshot>, Legacy2CodeMigrationError> {
-    const names = yield* input.fileSystem.readDirectory(input.directory).pipe(
-      Effect.catch((cause) =>
-        cause.reason._tag === "NotFound"
-          ? Effect.succeed<ReadonlyArray<string>>([])
-          : Effect.fail(
-              new Legacy2CodeMigrationError({
-                operation: "read-codex-auth",
-                path: input.directory,
-                cause,
-              }),
-            ),
-      ),
-    );
-    const credentials: Array<CredentialSnapshot> = [];
-    for (const name of names.toSorted()) {
-      if (
-        !name.endsWith(".json") ||
-        name.length > 255 ||
-        name.includes("/") ||
-        name.includes("\\")
-      ) {
-        continue;
-      }
-      const filePath = input.directory.endsWith("/")
-        ? `${input.directory}${name}`
-        : `${input.directory}/${name}`;
-      const stat = yield* input.fileSystem.stat(filePath).pipe(Effect.option);
-      if (
-        Option.isNone(stat) ||
-        stat.value.type !== "File" ||
-        stat.value.size > MAX_CREDENTIAL_BYTES
-      ) {
-        continue;
-      }
-      const contents = yield* input.fileSystem.readFileString(filePath).pipe(Effect.option);
-      if (Option.isNone(contents)) continue;
-      const parsed = yield* decodeUnknownJson(contents.value).pipe(Effect.option);
-      if (Option.isSome(parsed) && isCodexCredential(parsed.value)) {
-        credentials.push({ name, contents: contents.value });
-      }
-    }
-    return credentials;
-  },
-);
-
-const migrateCodexBridgeAuth = Effect.fn("desktop.legacy2code.migrateCodexBridgeAuth")(
-  function* (input: {
-    readonly legacyUserDataPath: string;
-    readonly targetStateDir: string;
-    readonly migrationDirectory: string;
-  }): Effect.fn.Return<
-    Legacy2CodeAuthMigrationStatus,
-    Legacy2CodeMigrationError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const sourceDirectory = path.join(
-      input.legacyUserDataPath,
-      "providers",
-      "codex-via-claude",
-      "auth",
-    );
-    const backupDirectory = path.join(
-      input.migrationDirectory,
-      LEGACY_CODEX_AUTH_BACKUP_DIRECTORY_NAME,
-    );
-    const targetDirectory = path.join(
-      input.targetStateDir,
-      "providers",
-      "claude-codex-bridge",
-      "auth",
-    );
-
-    const targetCredentials = yield* readValidCredentialFiles({
-      fileSystem,
-      directory: targetDirectory,
-    });
-    if (targetCredentials.length > 0) return "already-present";
-
-    let credentials = yield* readValidCredentialFiles({ fileSystem, directory: backupDirectory });
-    if (credentials.length === 0) {
-      const sourceExists = yield* fileSystem
-        .exists(sourceDirectory)
-        .pipe(Effect.orElseSucceed(() => false));
-      if (!sourceExists) return "not-found";
-      credentials = yield* readValidCredentialFiles({ fileSystem, directory: sourceDirectory });
-      if (credentials.length === 0) return "no-valid-credentials";
-      yield* ensurePrivateDirectory(fileSystem, backupDirectory);
-      for (const credential of credentials) {
-        yield* writePrivateFileAtomically({
-          fileSystem,
-          filePath: path.join(backupDirectory, credential.name),
-          contents: credential.contents,
-          operation: "write-codex-auth-backup",
-        });
-      }
-    }
-
-    yield* ensurePrivateDirectory(fileSystem, targetDirectory);
-    for (const credential of credentials) {
-      const preferredPath = path.join(targetDirectory, credential.name);
-      const destinationPath = (yield* fileSystem
-        .exists(preferredPath)
-        .pipe(Effect.orElseSucceed(() => false)))
-        ? path.join(targetDirectory, `legacy-2code-${credential.name}`)
-        : preferredPath;
-      if (yield* fileSystem.exists(destinationPath).pipe(Effect.orElseSucceed(() => false))) {
-        continue;
-      }
-      yield* writePrivateFileAtomically({
-        fileSystem,
-        filePath: destinationPath,
-        contents: credential.contents,
-        operation: "write-codex-auth-target",
-      });
-    }
-    return "copied";
-  },
-);
-
 const prepareWorkspaceImport = Effect.fn("desktop.legacy2code.prepareWorkspaceImport")(
   function* (input: {
     readonly legacyUserDataPath: string;
     readonly migrationDirectory: string;
   }): Effect.fn.Return<
-    Omit<Legacy2CodeMigrationResult, "authStatus">,
+    Legacy2CodeMigrationResult,
     Legacy2CodeMigrationError,
     Digest.Digest | FileSystem.FileSystem | Path.Path
   > {
@@ -585,9 +411,6 @@ const prepareWorkspaceImport = Effect.fn("desktop.legacy2code.prepareWorkspaceIm
       source: { workspacePath: selected.snapshot.sourcePath, sha256: checksum },
       projects: selected.projection.projects,
       threads: selected.projection.threads,
-      ...(selected.projection.claudeCodexRouting === undefined
-        ? {}
-        : { claudeCodexRouting: selected.projection.claudeCodexRouting }),
       skippedSessions: selected.projection.skippedSessions,
       createdAt: DateTime.formatIso(yield* DateTime.now),
     };
@@ -642,24 +465,10 @@ export const prepareLegacy2CodeImport = Effect.fn("desktop.legacy2code.prepareIm
       });
       return {
         workspaceStatus: "failed",
-        authStatus: "failed",
         projectCount: 0,
         threadCount: 0,
         skippedSessionCount: 0,
       };
-    }
-
-    const authResult = yield* Effect.result(
-      migrateCodexBridgeAuth({
-        legacyUserDataPath: input.legacyUserDataPath,
-        targetStateDir: input.targetStateDir,
-        migrationDirectory,
-      }),
-    );
-    if (authResult._tag === "Failure") {
-      yield* logWarning("legacy Codex bridge credential copy failed", {
-        error: errorMessage(authResult.failure),
-      });
     }
 
     const workspaceResult = yield* Effect.result(
@@ -674,17 +483,13 @@ export const prepareLegacy2CodeImport = Effect.fn("desktop.legacy2code.prepareIm
       });
       return {
         workspaceStatus: "failed",
-        authStatus: authResult._tag === "Success" ? authResult.success : "failed",
         projectCount: 0,
         threadCount: 0,
         skippedSessionCount: 0,
       };
     }
 
-    return {
-      ...workspaceResult.success,
-      authStatus: authResult._tag === "Success" ? authResult.success : "failed",
-    };
+    return workspaceResult.success;
   },
 );
 

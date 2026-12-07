@@ -37,11 +37,9 @@ if (
 const DEVELOPMENT_ASSETS = {
   appIcon: "./assets/2code-app-icon.png",
   iosIcon: "./assets/2code-app-icon.png",
-  splashIcon: "./assets/2code-app-icon.png",
   androidAdaptiveForeground: "./assets/2code-adaptive-icon.png",
   androidAdaptiveBackgroundColor: "#070707",
   androidAdaptiveBackgroundImage: undefined,
-  androidSplashIcon: "./assets/2code-app-icon.png",
   androidMonochromeIcon: "./assets/2code-adaptive-icon.png",
   androidNotificationIcon: "./assets/2code-adaptive-icon.png",
   androidNotificationColor: "#B0FE93",
@@ -50,11 +48,9 @@ const DEVELOPMENT_ASSETS = {
 const PREVIEW_ASSETS = {
   appIcon: "./assets/2code-app-icon.png",
   iosIcon: "./assets/2code-app-icon.png",
-  splashIcon: "./assets/2code-app-icon.png",
   androidAdaptiveForeground: "./assets/2code-adaptive-icon.png",
   androidAdaptiveBackgroundColor: "#070707",
   androidAdaptiveBackgroundImage: undefined,
-  androidSplashIcon: "./assets/2code-app-icon.png",
   androidMonochromeIcon: "./assets/2code-adaptive-icon.png",
   androidNotificationIcon: "./assets/2code-adaptive-icon.png",
   androidNotificationColor: "#B0FE93",
@@ -63,11 +59,9 @@ const PREVIEW_ASSETS = {
 const RELEASE_ASSETS = {
   appIcon: "./assets/2code-app-icon.png",
   iosIcon: "./assets/2code-app-icon.png",
-  splashIcon: "./assets/2code-app-icon.png",
   androidAdaptiveForeground: "./assets/2code-adaptive-icon.png",
   androidAdaptiveBackgroundColor: "#070707",
   androidAdaptiveBackgroundImage: undefined,
-  androidSplashIcon: "./assets/2code-app-icon.png",
   androidMonochromeIcon: "./assets/2code-adaptive-icon.png",
   androidNotificationIcon: "./assets/2code-adaptive-icon.png",
   androidNotificationColor: "#B0FE93",
@@ -240,7 +234,7 @@ const config: ExpoConfig = {
   slug: "t3-code",
   platforms: ["ios", "android"],
   scheme: variant.scheme,
-  version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.4.0",
+  version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.5.0",
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
     policy: runtimeVersionPolicy,
@@ -282,7 +276,8 @@ const config: ExpoConfig = {
         "Allow 2code to connect to 2code servers on your local network or tailnet.",
       // Built with the iOS 27 SDK, only view controllers can hide or style the status bar.
       UIViewControllerBasedStatusBarAppearance: true,
-      NSPhotoLibraryAddUsageDescription: "Allow 2code to save images to your photo library.",
+      NSPhotoLibraryAddUsageDescription:
+        "Allow 2code to save images and videos to your photo library.",
       // System picture in picture needs background audio to start and survive outside the app.
       UIBackgroundModes: ["audio"],
       ITSAppUsesNonExemptEncryption: false,
@@ -409,7 +404,7 @@ const config: ExpoConfig = {
       {
         microphonePermission: "Allow 2code to use your microphone for voice input.",
         recordAudioAndroid: true,
-        enableBackgroundPlayback: false,
+        enableBackgroundPlayback: true,
         enableBackgroundRecording: false,
       },
     ],
@@ -433,19 +428,9 @@ const config: ExpoConfig = {
     [
       "expo-splash-screen",
       {
-        image: variant.assets.splashIcon,
-        resizeMode: "contain",
         backgroundColor: "#ffffff",
-        imageWidth: 220,
         dark: {
-          image: variant.assets.splashIcon,
           backgroundColor: "#0a0a0a",
-        },
-        android: {
-          // Android 12+ masks the central two thirds of the 288dp canvas; adaptive layers avoid clipped corners.
-          image: variant.assets.androidSplashIcon,
-          imageWidth: 288,
-          dark: { image: variant.assets.androidSplashIcon },
         },
       },
     ],
@@ -484,6 +469,7 @@ const config: ExpoConfig = {
     // MainActivity mods run in reverse order; extend the tablet-orientation override.
     "./plugins/withAndroidWindowDisplayMetrics.cjs",
     "./plugins/withAndroidTabletOrientation.cjs",
+    "./plugins/withAndroidFreshLaunchIntent.cjs",
     ...(isIosPersonalTeamBuild ? ["./plugins/withoutIosPersonalTeamCapabilities.cjs"] : []),
   ],
   extra: {

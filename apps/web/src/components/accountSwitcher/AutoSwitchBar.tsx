@@ -216,7 +216,7 @@ export function AutoSwitchBar({
                   disabled={saving}
                   onCheckedChange={(includeFableUsage) => void update(true, { includeFableUsage })}
                 />
-                {gt("Include Fable quota")}
+                {gt`Include Fable quota`}
               </label>
             ) : null}
           </>

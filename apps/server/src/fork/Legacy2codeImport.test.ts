@@ -1,9 +1,11 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ProjectId, type OrchestrationV2ServerCommand } from "@t3tools/contracts";
 import {
-  encodeLegacy2CodeImportManifestJson,
-  type Legacy2CodeImportManifest,
-} from "@t3tools/shared/fork/legacy2codeImport";
+  DEFAULT_MODEL_BY_PROVIDER,
+  ProviderDriverKind,
+  ProjectId,
+  type OrchestrationV2ServerCommand,
+} from "@t3tools/contracts";
+import { type Legacy2CodeImportManifest } from "@t3tools/shared/fork/legacy2codeImport";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Option, Path } from "effect";
 import * as ServerConfig from "../config.ts";
@@ -31,7 +33,8 @@ const manifestFixture = {
       title: "Claude migration",
       subtitle: "Waiting for a follow-up",
       createdAt: "2026-08-06T12:34:56.789Z",
-      model: "claude-opus-5",
+      model: "gpt-5.6-sol",
+      legacyRoute: "codex-via-claude",
       provider: "claude",
       resumeCursor: { resume: "claude-session-1" },
     },
@@ -43,10 +46,6 @@ const manifestFixture = {
       resumeCursor: { threadId: "codex-session-1" },
     },
   ],
-  claudeCodexRouting: {
-    enabled: true,
-    model: "gpt-5.6-sol",
-  },
   skippedSessions: 2,
   createdAt: "2026-08-08T08:00:00.000Z",
 } as const satisfies Legacy2CodeImportManifest;
@@ -95,7 +94,10 @@ const harness = Effect.gen(function* () {
     yield* fs.makeDirectory(path.dirname(paths.manifestPath), { recursive: true });
     yield* fs.writeFileString(
       paths.manifestPath,
-      yield* encodeLegacy2CodeImportManifestJson(manifestFixture),
+      JSON.stringify({
+        ...manifestFixture,
+        claudeCodexRouting: { enabled: true, model: "gpt-5.6-sol" },
+      }),
     );
   });
   return {
@@ -145,6 +147,10 @@ describe("Legacy2codeImport V2", () => {
           nativeId: "codex-session-1",
           strength: "strong",
         });
+        assert.equal(
+          claude.modelSelection.model,
+          DEFAULT_MODEL_BY_PROVIDER[ProviderDriverKind.make("claudeAgent")],
+        );
         assert.equal(claude.runtimeMode, "approval-required");
         const settings = yield* (yield* ServerSettings.ServerSettingsService).getSettings;
         assert.deepEqual(settings.providerInstances, {});

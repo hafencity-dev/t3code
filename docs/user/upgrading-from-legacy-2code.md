@@ -10,8 +10,7 @@ earlier app:
 
 - projects;
 - resumable Claude and Codex threads;
-- thread titles, subtitles, selected models, and saved Claude-to-Codex routing;
-- valid Codex bridge sign-in data, when present.
+- thread titles, subtitles, and selected models.
 
 The earlier app's files are only read and copied. They are not moved, rewritten, or deleted. The
 upgrade can therefore be retried without damaging the earlier workspace.

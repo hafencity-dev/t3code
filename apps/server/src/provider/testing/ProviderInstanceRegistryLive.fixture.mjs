@@ -10,6 +10,7 @@ if (process.argv.includes("--version")) {
   process.stdout.write("claude 2.1.219\n");
   process.exit(0);
 }
+if (process.argv[2] === "auth" && process.argv[3] === "logout") process.exit(0);
 const weeklyOnly = Boolean(process.env.T3_CLAUDE_WEEKLY_ONLY);
 const loginMarker = process.env.T3_CLAUDE_LOGIN_MARKER;
 const signedOut = loginMarker !== undefined && !NodeFS.existsSync(loginMarker);

@@ -35,12 +35,6 @@ export const Legacy2CodeImportThread = Schema.Union([
 ]);
 export type Legacy2CodeImportThread = typeof Legacy2CodeImportThread.Type;
 
-export const Legacy2CodeClaudeCodexRouting = Schema.Struct({
-  enabled: Schema.Literal(true),
-  model: Schema.optional(TrimmedNonEmptyString),
-});
-export type Legacy2CodeClaudeCodexRouting = typeof Legacy2CodeClaudeCodexRouting.Type;
-
 /**
  * Immutable hand-off written by the desktop compatibility build and consumed
  * by the server startup importer. It intentionally contains provider resume
@@ -54,7 +48,6 @@ export const Legacy2CodeImportManifest = Schema.Struct({
   }),
   projects: Schema.Array(Legacy2CodeImportProject),
   threads: Schema.Array(Legacy2CodeImportThread),
-  claudeCodexRouting: Schema.optional(Legacy2CodeClaudeCodexRouting),
   skippedSessions: NonNegativeInt,
   createdAt: IsoDateTime,
 });

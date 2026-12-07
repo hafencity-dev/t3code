@@ -122,7 +122,6 @@ describe("Legacy2CodeMigration", () => {
 
         assert.deepEqual(result, {
           workspaceStatus: "prepared",
-          authStatus: "copied",
           projectCount: 2,
           threadCount: 2,
           skippedSessionCount: 2,
@@ -171,22 +170,10 @@ describe("Legacy2CodeMigration", () => {
             resumeCursor: { threadId: "22222222-2222-4222-8222-222222222222" },
           },
         ]);
-        assert.deepEqual(manifest.claudeCodexRouting, {
-          enabled: true,
-          model: "gpt-5.6-sol",
-        });
+        assert.notProperty(manifest, "claudeCodexRouting");
         assert.equal(manifest.skippedSessions, 2);
-        assert.equal(
-          yield* fileSystem.readFileString(
-            path.join(
-              targetStateDir,
-              "providers",
-              "claude-codex-bridge",
-              "auth",
-              "codex-user-pro.json",
-            ),
-          ),
-          credential,
+        assert.isFalse(
+          yield* fileSystem.exists(path.join(targetStateDir, "providers", "claude-codex-bridge")),
         );
       }),
     ),
@@ -260,7 +247,6 @@ describe("Legacy2CodeMigration", () => {
 
         assert.deepEqual(result, {
           workspaceStatus: "prepared",
-          authStatus: "not-found",
           projectCount: 1,
           threadCount: 1,
           skippedSessionCount: 0,
@@ -341,7 +327,6 @@ describe("Legacy2CodeMigration", () => {
           provider: "claude",
           resumeCursor: { resume: "55555555-5555-4555-8555-555555555555" },
         });
-        assert.deepEqual(manifest.claudeCodexRouting, { enabled: true });
       }),
     ),
   );

@@ -60,6 +60,7 @@ jobs:
           run-install: |
             args:
               - --filter=@t3tools/scripts...
+              - --filter=t3...
 
       - name: Validate frozen release contract
         run: node scripts/fork/2code-release/release-cli.ts validate-config
@@ -71,6 +72,7 @@ jobs:
           scripts/fork/2code-desktop-distribution.test.ts
           scripts/fork/2code-desktop-build.test.ts
           scripts/build-desktop-artifact.test.ts
+          scripts/lib/cli-external-packages.test.ts
 
       - name: Typecheck release tooling
         run: vp run --filter @t3tools/scripts typecheck
@@ -172,7 +174,7 @@ jobs:
       - name: Install Linux desktop build libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y libsecret-1-dev pkg-config imagemagick libfuse2t64
+          sudo apt-get install -y libsecret-1-dev pkg-config libgtk-3-0t64 libnss3 libasound2t64 libgbm1 imagemagick libfuse2t64
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable

@@ -124,13 +124,18 @@ const providerForThread = (thread: Legacy2CodeImportThread) =>
 
 const modelSelectionForThread = (thread: Legacy2CodeImportThread): ModelSelection => {
   const provider = providerForThread(thread);
-  const fallbackModel = DEFAULT_MODEL_BY_PROVIDER[provider];
-  if (!thread.model && !fallbackModel) {
+  // A GPT alias from the retired bridge cannot resume a native Claude session.
+  const legacyBridgeAlias =
+    thread.provider === "claude" &&
+    (thread.legacyRoute === "hybrid" || thread.legacyRoute === "codex-via-claude") &&
+    /^gpt-/i.test(thread.model ?? "");
+  const model = (!legacyBridgeAlias && thread.model) || DEFAULT_MODEL_BY_PROVIDER[provider];
+  if (!model) {
     throw new Error(`No default model is configured for legacy provider '${thread.provider}'.`);
   }
   return {
     instanceId: ProviderInstanceId.make(provider),
-    model: thread.model ?? fallbackModel!,
+    model,
   };
 };
 
