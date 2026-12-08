@@ -1359,7 +1359,7 @@ export default function DiffPanel({
                   size="icon-xs"
                   variant="ghost"
                   className="-me-1.5 shrink-0"
-                  aria-label="Back to source control"
+                  aria-label={gt`Back to source control`}
                   onClick={() => {
                     useSourceControlStore.getState().setOpen(true);
                   }}
@@ -1368,7 +1368,7 @@ export default function DiffPanel({
             >
               <ArrowLeftIcon className="size-3.5" />
             </TooltipTrigger>
-            <TooltipPopup side="bottom">Back to source control</TooltipPopup>
+            <TooltipPopup side="bottom">{gt`Back to source control`}</TooltipPopup>
           </Tooltip>
         )}
         <DropdownMenu>
@@ -2040,6 +2040,7 @@ export default function DiffPanel({
               <div className="flex min-h-0 flex-1 overflow-hidden">
                 <div
                   className="min-h-0 min-w-0 flex-1"
+                  aria-keyshortcuts="Space Shift+Space"
                   onClickCapture={(event) => {
                     const action = getDiffHeaderClickAction(event.nativeEvent);
                     if (action?.type === "open") openDiffFile(action.filePath);
