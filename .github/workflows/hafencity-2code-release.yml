@@ -160,6 +160,26 @@ jobs:
             !/.repos/
           sparse-checkout-cone-mode: false
 
+      # T3 Connect stays off unless the build bakes in the public relay config. The values are the
+      # public upstream ones from .env.example (relay URL, Clerk publishable key, JWT template, CLI
+      # OAuth client id), as upstream's preview releases use. None of them is a secret.
+      - name: Resolve T3 Connect public config
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in RELAY_URL CLERK_PUBLISHABLE_KEY CLERK_JWT_TEMPLATE CLERK_CLI_OAUTH_CLIENT_ID; do
+            value="$(sed -n "s|^T3CODE_${name}=||p" .env.example | head -n 1)"
+            if [[ -z "$value" ]]; then
+              echo "Missing T3CODE_${name} in .env.example" >&2
+              exit 1
+            fi
+            echo "T3CODE_${name}=${value}" >> "$GITHUB_ENV"
+          done
+          if [[ "$(sed -n 's|^T3CODE_RELAY_URL=||p' .env.example | head -n 1)" != https://* ]]; then
+            echo "T3CODE_RELAY_URL must be an HTTPS origin" >&2
+            exit 1
+          fi
+
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1
         with:
@@ -226,6 +246,26 @@ jobs:
             /*
             !/.repos/
           sparse-checkout-cone-mode: false
+
+      # T3 Connect stays off unless the build bakes in the public relay config. The values are the
+      # public upstream ones from .env.example (relay URL, Clerk publishable key, JWT template, CLI
+      # OAuth client id), as upstream's preview releases use. None of them is a secret.
+      - name: Resolve T3 Connect public config
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in RELAY_URL CLERK_PUBLISHABLE_KEY CLERK_JWT_TEMPLATE CLERK_CLI_OAUTH_CLIENT_ID; do
+            value="$(sed -n "s|^T3CODE_${name}=||p" .env.example | head -n 1)"
+            if [[ -z "$value" ]]; then
+              echo "Missing T3CODE_${name} in .env.example" >&2
+              exit 1
+            fi
+            echo "T3CODE_${name}=${value}" >> "$GITHUB_ENV"
+          done
+          if [[ "$(sed -n 's|^T3CODE_RELAY_URL=||p' .env.example | head -n 1)" != https://* ]]; then
+            echo "T3CODE_RELAY_URL must be an HTTPS origin" >&2
+            exit 1
+          fi
 
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1
