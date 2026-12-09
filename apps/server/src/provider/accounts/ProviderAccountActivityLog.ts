@@ -137,7 +137,11 @@ export function createProviderAccountActivityLog(input: { stateDir: string }) {
           Math.max(1, query.limit ?? DEFAULT_LIMIT),
         );
         const matching = (await readAll())
-          .filter((entry) => query.driver === undefined || entry.driver === query.driver)
+          .filter(
+            (entry) =>
+              (query.driver === undefined || entry.driver === query.driver) &&
+              (query.includeAntigravity !== false || entry.driver !== "antigravity"),
+          )
           .toReversed();
         // Ids sort by time, so a cursor still works after its own entry was trimmed.
         const start =

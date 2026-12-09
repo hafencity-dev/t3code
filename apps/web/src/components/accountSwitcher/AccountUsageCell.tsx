@@ -1,4 +1,5 @@
-import type { ProviderAccount } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
+import type { AntigravityQuotaPool, ProviderAccount } from "@t3tools/contracts";
 import { cn } from "../../lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { accountUsageCellView, usageWindowTooltipLine, type UsageCellKind } from "./accounts.logic";
@@ -23,6 +24,7 @@ export function AccountUsageCell({
   now,
   checking,
   includeFableUsage,
+  antigravityQuotaPool,
 }: {
   kind: UsageCellKind;
   usage: ProviderAccount["usage"];
@@ -30,7 +32,9 @@ export function AccountUsageCell({
   /** A check for a passed reset will actually run. */
   checking: boolean;
   includeFableUsage?: boolean | undefined;
+  antigravityQuotaPool?: AntigravityQuotaPool | undefined;
 }) {
+  const gt = useGT();
   const { all, fable, noLimit, remaining, reset, resetPending, tone } = accountUsageCellView(
     usage?.windows ?? [],
     kind,
@@ -38,6 +42,7 @@ export function AccountUsageCell({
     checking,
     usage,
     includeFableUsage,
+    antigravityQuotaPool,
   );
   const label = fable ? "Fable" : CELL_LABELS[kind];
   return (
@@ -56,11 +61,15 @@ export function AccountUsageCell({
                 {label}
               </span>
               {noLimit ? (
-                <span className="font-medium text-foreground">No limit</span>
+                <span className="font-medium text-foreground">
+                  <T>No limit</T>
+                </span>
               ) : remaining === null ? (
                 <span className="text-muted-foreground">N/A</span>
               ) : (
-                <span className={cn("font-medium", VALUE_TONE[tone])}>{remaining}% left</span>
+                <span
+                  className={cn("font-medium", VALUE_TONE[tone])}
+                >{gt`${{ remaining }}% left`}</span>
               )}
               {reset ? (
                 <span className="ml-auto truncate text-muted-foreground">{reset}</span>
@@ -73,10 +82,14 @@ export function AccountUsageCell({
                 role="progressbar"
                 aria-label={
                   resetPending
-                    ? `${label} limit: reset, ${checking ? "checking again" : "not checked yet"}`
+                    ? checking
+                      ? gt`${{ label }} limit: reset, checking again`
+                      : gt`${{ label }} limit: reset, not checked yet`
                     : remaining === null
-                      ? `${label} limit: not reported`
-                      : `${label} limit: ${remaining}% left${reset ? `, resets ${reset}` : ""}`
+                      ? gt`${{ label }} limit: not reported`
+                      : reset
+                        ? gt`${{ label }} limit: ${{ remaining }}% left, resets ${{ reset }}`
+                        : gt`${{ label }} limit: ${{ remaining }}% left`
                 }
                 aria-valuemin={0}
                 aria-valuemax={100}
@@ -96,9 +109,13 @@ export function AccountUsageCell({
       />
       <TooltipPopup>
         {noLimit ? (
-          "No 5-hour limit on this plan. Weekly limits still apply."
+          gt`No 5-hour limit on this plan. Weekly limits still apply.`
         ) : all.length === 0 ? (
-          `No ${kind === "session" ? "5-hour" : "weekly"} limit reported`
+          kind === "session" ? (
+            gt`No 5-hour limit reported`
+          ) : (
+            gt`No weekly limit reported`
+          )
         ) : (
           <div className="grid gap-0.5">
             {all.map((window) => (

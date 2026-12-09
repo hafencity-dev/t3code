@@ -88,6 +88,79 @@ const rolled = account("Work", 0, 60, 48 * hour, {
 });
 const recent = [now - 40 * minute, now - 30 * minute, now - 20 * minute, now - 10 * minute];
 
+describe("Antigravity quota pools", () => {
+  const agy = (label: string, geminiLeft: number, thirdPartyLeft: number) =>
+    account(label, 0, 0, 0, {
+      driver: "antigravity",
+      usage: {
+        checkedAt: iso(0),
+        windows: [
+          { ...window("session", geminiLeft), id: "gemini-5h" },
+          { ...window("weekly", 90), id: "gemini-weekly" },
+          { ...window("session", thirdPartyLeft), id: "3p-5h" },
+        ],
+      },
+    });
+  const primary = agy("Active", 90, 0);
+  const replacement = agy("Other account", 80, 90);
+
+  it("only switches for the selected model pool, and shares ranking with Best option", () => {
+    for (const pool of [undefined, "gemini", "thirdParty", "all"] as const) {
+      const current = input({ active: primary, candidates: [replacement] });
+      const config = { ...current.config, antigravityQuotaPool: pool };
+      const due = pool === "thirdParty" || pool === "all";
+      expect(chooseNextAccount({ ...current, config })).toMatchObject(
+        due ? switchTo(replacement.id) : stay("healthy"),
+      );
+      expect(
+        nextAutoSwitchTarget({
+          now,
+          config,
+          activeAccountId: primary.id,
+          accounts: [primary, replacement],
+        }),
+      ).toEqual({ accountId: replacement.id, due });
+    }
+  });
+
+  it("honors fresh zero remaining even when agy still reports an old Gemini reset", () => {
+    const active = agy("Active", 0, 80);
+    const usage = {
+      ...active.usage!,
+      windows: active.usage!.windows.map((w) =>
+        w.id === "gemini-5h" ? { ...w, resetsAt: iso(-minute) } : w,
+      ),
+    };
+    expect(
+      chooseNextAccount(input({ active: { ...active, usage }, candidates: [replacement] })),
+    ).toMatchObject(switchTo(replacement.id));
+  });
+
+  it("does not promote a candidate missing the exhausted quota bucket or the other pool", () => {
+    const active = agy("Active", 0, 80);
+    for (const missing of ["gemini-5h", "3p-5h"]) {
+      const candidate = {
+        ...replacement,
+        usage: {
+          ...replacement.usage!,
+          windows: replacement.usage!.windows.filter((w) => w.id !== missing),
+        },
+      };
+      const current = input({ active, candidates: [candidate], probed: new Set([candidate.id]) });
+      const config = { ...current.config, antigravityQuotaPool: "all" as const };
+      expect(chooseNextAccount({ ...current, config })).toMatchObject(stay("allExhausted"));
+      expect(
+        nextAutoSwitchTarget({
+          now,
+          config,
+          activeAccountId: active.id,
+          accounts: [active, candidate],
+        }),
+      ).toBeUndefined();
+    }
+  });
+});
+
 const scenarios: ReadonlyArray<{ name: string; input: AutoSwitchInput; expected: object }> = [
   {
     name: "01 healthy account stays when no candidate resets more than an hour sooner",

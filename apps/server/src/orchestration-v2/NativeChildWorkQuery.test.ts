@@ -3,6 +3,8 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import * as Layer from "effect/Layer";
 
 import * as ServerConfig from "../config.ts";
@@ -133,6 +135,14 @@ it.layer(
         (yield* readChildren("run-other", rolledBack)).map((child) => child.conversationId),
       ).toEqual([CHILD]);
       expect(yield* readChildren("run-root-earlier", rolledBack)).toEqual([]);
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const accounts = path.join(stateDir, "fork", "provider-accounts", "antigravity");
+      yield* fs.makeDirectory(accounts, { recursive: true });
+      yield* fs.rename(profile, path.join(accounts, "d883e711-39b8-42df-ad61-f30777ce0f7d"));
+      expect(
+        (yield* readChildren("run-other", rolledBack)).map((child) => child.conversationId),
+      ).toEqual([CHILD]);
     }),
   );
 });

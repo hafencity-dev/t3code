@@ -1,6 +1,12 @@
+import * as DateTime from "effect/DateTime";
+import {
+  antigravityAccountContinuationKey,
+  isManagedAntigravityHome,
+} from "../accounts/AntigravityAccountHome.ts"; // fork: isolated Google profiles
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
+  defaultInstanceIdForDriver,
   AntigravitySettings,
   ProviderDriverKind,
   type ProviderInstallState,
@@ -445,7 +451,18 @@ export const AntigravityDriver: ProviderDriver<
           }),
       ),
     );
-    const profileDirectory = directories.profile;
+    const managedHome =
+      instanceId === defaultInstanceIdForDriver(DRIVER) && auth.authMethod === "oauth-personal"
+        ? settings.accountHomePath?.trim()
+        : undefined;
+    if (managedHome && !isManagedAntigravityHome(host.paths.stateDir, managedHome)) {
+      return yield* new ProviderDriverError({
+        driver: DRIVER,
+        instanceId,
+        detail: "Invalid Antigravity account profile.",
+      });
+    }
+    const profileDirectory = managedHome || directories.profile;
     // Only a session reports whether agy offers Auto, so keep the last answer across restarts.
     const runtimeModesPath = path.join(profileDirectory, "t3-runtime-modes.json");
     const rememberedRuntimeModes = yield* fileSystem.readFileString(runtimeModesPath).pipe(
@@ -458,6 +475,14 @@ export const AntigravityDriver: ProviderDriver<
       ),
       Effect.orElseSucceed(() => undefined),
     );
+    const defaultIdentity = defaultProviderContinuationIdentity({ driverKind: DRIVER, instanceId });
+    const continuationIdentity = {
+      ...defaultIdentity,
+      continuationKey: antigravityAccountContinuationKey(
+        defaultIdentity.continuationKey,
+        managedHome,
+      ),
+    };
     // The health check does not run a PATH agy, so start from the version and commands last saved.
     const cachedStatus = yield* resolveProviderStatusCachePath({
       cacheDir: host.paths.providerStatusCacheDir,
@@ -470,7 +495,9 @@ export const AntigravityDriver: ProviderDriver<
     const rememberedMetadata =
       cachedStatus?.instanceId === instanceId &&
       cachedStatus.driver === DRIVER &&
-      cachedStatus.auth.type === auth.authMethod
+      cachedStatus.auth.type === auth.authMethod &&
+      (cachedStatus.continuation?.groupKey ?? defaultIdentity.continuationKey) ===
+        continuationIdentity.continuationKey
         ? { version: cachedStatus.version, slashCommands: cachedStatus.slashCommands }
         : undefined;
     for (const directory of [
@@ -483,10 +510,6 @@ export const AntigravityDriver: ProviderDriver<
       );
       yield* Effect.forkScoped(removeRetired);
     }
-    const continuationIdentity = defaultProviderContinuationIdentity({
-      driverKind: DRIVER,
-      instanceId,
-    });
     const stampIdentity = withInstanceIdentity({
       instanceId,
       driverKind: DRIVER,
@@ -607,6 +630,7 @@ export const AntigravityDriver: ProviderDriver<
       cwd: string,
       baseEnv: NodeJS.ProcessEnv,
       profileMcpLogFile?: string,
+      targetProfile = profileDirectory,
     ): Effect.fn.Return<
       {
         readonly executable: AntigravityInstallation.AntigravityExecutable;
@@ -636,7 +660,7 @@ export const AntigravityDriver: ProviderDriver<
         ),
       );
       const profile = yield* prepareAntigravityProfile({
-        profileDirectory,
+        profileDirectory: targetProfile,
         baseEnv: processEnvironment,
         auth,
         userHome,
@@ -656,7 +680,7 @@ export const AntigravityDriver: ProviderDriver<
         ),
       );
       // Read after the profile is prepared: on Windows that copies the user's current mcp_config.json.
-      const profileMcpNames = yield* readAntigravityProfileMcpNames(profileDirectory).pipe(
+      const profileMcpNames = yield* readAntigravityProfileMcpNames(targetProfile).pipe(
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(Path.Path, path),
         Effect.orElseSucceed((): ReadonlyArray<string> => []),
@@ -737,6 +761,7 @@ export const AntigravityDriver: ProviderDriver<
 
     const makeRuntime = Effect.fn("AntigravityDriver.makeRuntime")(function* (
       input: AntigravityAdapterV2RuntimeInput,
+      targetProfile = profileDirectory,
     ): Effect.fn.Return<
       AcpSessionRuntime.AcpSessionRuntime["Service"],
       AcpErrors.AcpError | ProviderSetupError,
@@ -751,6 +776,7 @@ export const AntigravityDriver: ProviderDriver<
           ? processEnvironment
           : { ...processEnvironment, ...threadEnvironment },
         profileMcpLogFile,
+        targetProfile,
       );
       const runtime = yield* makeAntigravityAcpRuntime({
         ...runtimeInput,
@@ -789,6 +815,7 @@ export const AntigravityDriver: ProviderDriver<
         start: () =>
           startCompatible().pipe(
             Effect.tapError((cause): Effect.Effect<void> =>
+              targetProfile === profileDirectory &&
               runtimeInput.onAuthorizationUrl === undefined &&
               isAntigravitySignInRequiredError(cause)
                 ? provider.onAuthRequired
@@ -800,6 +827,7 @@ export const AntigravityDriver: ProviderDriver<
 
     const makeDisposableRuntime = Effect.fn("AntigravityDriver.makeDisposableRuntime")(function* (
       input: Pick<AntigravityAcpRuntimeInput, "onAuthorizationUrl">,
+      targetProfile = profileDirectory,
     ) {
       const cwd = yield* fileSystem
         .makeTempDirectoryScoped({ prefix: "t3-antigravity-setup-" })
@@ -816,7 +844,7 @@ export const AntigravityDriver: ProviderDriver<
       let sessionId: string | undefined;
       yield* Effect.addFinalizer(() =>
         removeAntigravitySessionFiles({
-          profileDirectory,
+          profileDirectory: targetProfile,
           sessionId,
           cwd,
         }).pipe(
@@ -824,11 +852,14 @@ export const AntigravityDriver: ProviderDriver<
           Effect.provideService(Path.Path, path),
         ),
       );
-      const runtime = yield* makeRuntime({
-        cwd,
-        mcpServers: [],
-        ...(input.onAuthorizationUrl ? { onAuthorizationUrl: input.onAuthorizationUrl } : {}),
-      });
+      const runtime = yield* makeRuntime(
+        {
+          cwd,
+          mcpServers: [],
+          ...(input.onAuthorizationUrl ? { onAuthorizationUrl: input.onAuthorizationUrl } : {}),
+        },
+        targetProfile,
+      );
       return {
         ...runtime,
         start: () =>
@@ -844,9 +875,12 @@ export const AntigravityDriver: ProviderDriver<
 
     // The agy CLI ignores T3's browser helper during ACP `authenticate`, so Google sign-in runs its
     // remote-friendly `--login`, which stores the sign-in where the ACP process reads it.
-    const codeLogin = Effect.fn("AntigravityDriver.codeLogin")(function* (input: {
-      readonly onAuthorizationUrl: (url: string) => Effect.Effect<void, AcpErrors.AcpError>;
-    }) {
+    const codeLogin = Effect.fn("AntigravityDriver.codeLogin")(function* (
+      input: {
+        readonly onAuthorizationUrl: (url: string) => Effect.Effect<void, AcpErrors.AcpError>;
+      },
+      targetProfile = profileDirectory,
+    ) {
       if (auth.authMethod !== "oauth-personal") return undefined;
       const cwd = yield* fileSystem
         .makeTempDirectoryScoped({ prefix: "t3-antigravity-login-" })
@@ -860,7 +894,7 @@ export const AntigravityDriver: ProviderDriver<
               }),
           ),
         );
-      const { spawn } = yield* prepareSpawn(cwd, processEnvironment);
+      const { spawn } = yield* prepareSpawn(cwd, processEnvironment, undefined, targetProfile);
       const failed = (detail: string, cause?: unknown) =>
         new ProviderSetupError({ instanceId, operation: "start", detail, cause });
       // Without a display it prints the link only, instead of opening a browser on this machine.
@@ -1298,6 +1332,61 @@ export const AntigravityDriver: ProviderDriver<
       orchestrationAdapter,
       textGeneration,
       auth: authFlow.controller,
+      ...(instanceId === defaultInstanceIdForDriver(DRIVER) && auth.authMethod === "oauth-personal"
+        ? {
+            accountProfiles: {
+              canReadUsage: usageAccess,
+              auth: Effect.fn("AntigravityDriver.profileAuth")(function* (target: string) {
+                if (target === profileDirectory) return authFlow.controller;
+                if (
+                  target !== directories.profile &&
+                  !isManagedAntigravityHome(host.paths.stateDir, target)
+                )
+                  return yield* new ProviderSetupError({
+                    instanceId,
+                    operation: "configure",
+                    detail: "Invalid Antigravity account profile.",
+                  });
+                const flow = yield* makeAntigravityAuth({
+                  instanceId,
+                  makeRuntime: (input) => makeDisposableRuntime(input, target),
+                  onAuthenticated: () => Effect.void,
+                  onSignedOut: Effect.void,
+                  codeLogin: (input) => codeLogin(input, target),
+                }).pipe(Effect.provideService(SecureRandom.SecureRandom, random));
+                return flow.controller;
+              }),
+              usage: Effect.fn("AntigravityDriver.profileUsage")(function* (target: string) {
+                if (
+                  target !== directories.profile &&
+                  !isManagedAntigravityHome(host.paths.stateDir, target)
+                )
+                  return yield* new ProviderSetupError({
+                    instanceId,
+                    operation: "configure",
+                    detail: "Invalid Antigravity account profile.",
+                  });
+                if (!(yield* usageAccess))
+                  return {
+                    checkedAt: DateTime.formatIso(yield* DateTime.now),
+                    windows: [],
+                    needsUsageAccess: true as const,
+                  };
+                const probe = yield* makeAntigravityUsageProbe({
+                  profileDirectory: target,
+                  authMethod: auth.authMethod,
+                  environment: processEnvironment,
+                  executable: installation.acquire(settings.binaryPath, processEnvironment),
+                }).pipe(
+                  Effect.provideService(FileSystem.FileSystem, fileSystem),
+                  Effect.provideService(Path.Path, path),
+                  Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+                );
+                return yield* probe.probe;
+              }),
+            },
+          }
+        : {}),
       invalidateCaches: installation.invalidateUpdateCheck,
       refreshModels,
     } satisfies ProviderInstance;

@@ -262,6 +262,39 @@ describe("ProviderAccountLogin", () => {
     expect(f.cleanup).not.toHaveBeenCalled();
   });
 
+  it("binds Google credentials to the isolated login, permits a corrected code, and accepts an undisclosed email", async () => {
+    const waiting = deferred<void>();
+    const verified = deferred<void>();
+    const f = fixture({
+      googleLogin: async (owner, account, prompt) => {
+        expect(owner).not.toBe("owner");
+        expect(account.homePath).toBe(f.account.homePath);
+        prompt("https://accounts.google.com/test", async (code) => {
+          if (code !== "correct") throw new Error("invalid");
+          verified.resolve();
+        });
+        waiting.resolve();
+        await verified.promise;
+        return {};
+      },
+    });
+    const account = { ...f.account, driver: "antigravity" as const };
+    f.prepare.mockResolvedValue(account);
+    const running = f.login.start("owner", { driver: account.driver }, (event) =>
+      f.events.push(event),
+    );
+    await waiting.promise;
+    await expect(f.login.submitCode("other", f.loginId(), "correct")).rejects.toThrow("not found");
+    await expect(f.login.submitCode("owner", f.loginId(), "incorrect")).rejects.toThrow(
+      "Paste the code",
+    );
+    await f.login.submitCode("owner", f.loginId(), "correct");
+    await running;
+    expect(f.complete).toHaveBeenCalledExactlyOnceWith(account, {});
+    expect(f.events.at(-1)).toEqual({ _tag: "completed", accountId: account.accountId });
+    expect(f.spawn).not.toHaveBeenCalled();
+  });
+
   it("binds codes to their session, writes stdin, then verifies before saving", async () => {
     const f = fixture({
       baseEnvironment: {

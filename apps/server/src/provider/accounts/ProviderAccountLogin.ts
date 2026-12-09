@@ -12,7 +12,7 @@ import { Schema } from "effect";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 
 export interface ProviderAccountLoginInput {
-  readonly driver: "claudeAgent" | "codex";
+  readonly driver: "claudeAgent" | "codex" | "antigravity";
   readonly accountId?: string | undefined;
   readonly label?: string | undefined;
   readonly email?: string | undefined;
@@ -32,7 +32,7 @@ export interface PreparedProviderAccountLogin {
 }
 
 export interface ProviderAccountLoginIdentity {
-  readonly email: string;
+  readonly email?: string;
   readonly plan?: string;
   /** Codex chatgpt_account_id: a team seat and a personal plan under one email differ. */
   readonly workspaceId?: string;
@@ -43,7 +43,7 @@ export type ProviderAccountLoginEvent =
   | { readonly _tag: "browser"; readonly url: string; readonly needsCode: true }
   | { readonly _tag: "deviceCode"; readonly url: string; readonly userCode: string }
   | { readonly _tag: "verifying" }
-  | { readonly _tag: "completed"; readonly accountId: string; readonly email: string }
+  | { readonly _tag: "completed"; readonly accountId: string; readonly email?: string }
   | { readonly _tag: "failed"; readonly message: string };
 
 type LoginPrompt = Extract<ProviderAccountLoginEvent, { _tag: "browser" | "deviceCode" }>;
@@ -95,6 +95,12 @@ export interface ProviderAccountLoginOptions {
   ) => Promise<void | { readonly message: string }>;
   /** Removes only a newly created pending registry entry and its isolated home. */
   readonly cleanup: (account: PreparedProviderAccountLogin) => Promise<void>;
+  readonly googleLogin?: (
+    owner: string,
+    account: PreparedProviderAccountLogin,
+    prompt: (url: string, respond: (code: string) => Promise<void>) => void,
+    signal: AbortSignal,
+  ) => Promise<ProviderAccountLoginIdentity>;
   readonly spawn?: (
     binary: string,
     args: string[],
@@ -106,12 +112,14 @@ export interface ProviderAccountLoginOptions {
 }
 
 interface LoginSession {
+  readonly loginId: string;
   readonly owner: string;
   readonly controller: AbortController;
   readonly done: Promise<void>;
   readonly finish: () => void;
   child?: NodeChildProcess.ChildProcessWithoutNullStreams;
   acceptsCode: boolean;
+  googleSubmit?: (code: string) => Promise<void>;
   readonly emit: (event: ProviderAccountLoginEvent) => void;
   submissionFailure?: ProviderAccountLoginError;
   accountId?: string;
@@ -179,6 +187,7 @@ export class ProviderAccountLogin {
       finish = resolve;
     });
     const session: LoginSession = {
+      loginId,
       owner,
       controller,
       done,
@@ -202,36 +211,7 @@ export class ProviderAccountLogin {
       session.accountId = account.accountId;
       this.#checkCancelled(controller.signal);
       emit({ _tag: "started", loginId, accountId: account.accountId });
-      const environment = this.#environment(account);
-      const args =
-        account.driver === "claudeAgent"
-          ? ["auth", "login", "--claudeai", ...(input.email ? ["--email", input.email] : [])]
-          : ["login", "--device-auth"];
-      const parsers = {
-        stdout: new ProviderAccountLoginParser(account.driver),
-        stderr: new ProviderAccountLoginParser(account.driver),
-      };
-      let promptEmitted = false;
-      const code = await this.#run(
-        account,
-        args,
-        environment,
-        controller.signal,
-        session,
-        (chunk, source, final) => {
-          const prompt = parsers[source].write(chunk, final);
-          if (prompt && !promptEmitted) {
-            promptEmitted = true;
-            session.acceptsCode = prompt._tag === "browser";
-            emit(prompt);
-          }
-        },
-      );
-      session.acceptsCode = false;
-      if (code !== 0) throw new LoginFailure("Provider sign-in failed. Please try again.");
-      this.#checkCancelled(controller.signal);
-      emit({ _tag: "verifying" });
-      const identity = await this.#verify(account, environment, controller.signal, session);
+      const identity = await this.#authenticate(account, input.email, session, controller.signal);
       this.#checkCancelled(controller.signal);
       // The registry callback owns serialization of duplicate checks and persistence.
       const result = await this.#options.complete(account, identity).catch(() => {
@@ -239,7 +219,11 @@ export class ProviderAccountLogin {
       });
       if (result) throw new LoginFailure(result.message);
       committed = true;
-      emit({ _tag: "completed", accountId: account.accountId, email: identity.email });
+      emit({
+        _tag: "completed",
+        accountId: account.accountId,
+        ...(identity.email ? { email: identity.email } : {}),
+      });
     } catch (error) {
       // Never forward CLI output or arbitrary errors: either can contain credentials.
       emit({
@@ -268,14 +252,79 @@ export class ProviderAccountLogin {
     }
   }
 
+  async #authenticate(
+    account: PreparedProviderAccountLogin,
+    email: string | undefined,
+    session: LoginSession,
+    signal: AbortSignal,
+  ): Promise<ProviderAccountLoginIdentity> {
+    if (account.driver === "antigravity") {
+      if (!this.#options.googleLogin) throw new LoginFailure("Antigravity sign-in is unavailable.");
+      return await this.#options.googleLogin(
+        session.loginId,
+        account,
+        (url, respond) => {
+          session.googleSubmit = respond;
+          session.acceptsCode = true;
+          session.emit({ _tag: "browser", url, needsCode: true });
+        },
+        signal,
+      );
+    }
+    const environment = this.#environment(account);
+    const args =
+      account.driver === "claudeAgent"
+        ? ["auth", "login", "--claudeai", ...(email ? ["--email", email] : [])]
+        : ["login", "--device-auth"];
+    const parsers = {
+      stdout: new ProviderAccountLoginParser(account.driver),
+      stderr: new ProviderAccountLoginParser(account.driver),
+    };
+    let promptEmitted = false;
+    const code = await this.#run(
+      account,
+      args,
+      environment,
+      signal,
+      session,
+      (chunk, source, final) => {
+        const prompt = parsers[source].write(chunk, final);
+        if (prompt && !promptEmitted) {
+          promptEmitted = true;
+          session.acceptsCode = prompt._tag === "browser";
+          session.emit(prompt);
+        }
+      },
+    );
+    session.acceptsCode = false;
+    if (code !== 0) throw new LoginFailure("Provider sign-in failed. Please try again.");
+    this.#checkCancelled(signal);
+    session.emit({ _tag: "verifying" });
+    return await this.#verify(account, environment, signal, session);
+  }
+
   async submitCode(owner: string, loginId: string, code: string): Promise<void> {
     const session = this.#owned(owner, loginId);
-    if (!session.acceptsCode || !session.child || session.controller.signal.aborted)
+    if (!session.acceptsCode || session.controller.signal.aborted)
       throw new LoginFailure("This sign-in is not waiting for a code.");
 
     if (!code.trim() || code.length > 8192 || /[\r\n\x00]/u.test(code))
       throw new LoginFailure("Invalid sign-in code.");
+    if (session.googleSubmit) {
+      session.acceptsCode = false;
+      try {
+        await session.googleSubmit(code.trim());
+      } catch {
+        session.acceptsCode = true;
+        throw new LoginFailure(
+          "Paste the code from the Antigravity page or its full redirect URL.",
+        );
+      }
+      session.emit({ _tag: "verifying" });
+      return;
+    }
     const child = session.child;
+    if (!child) throw new LoginFailure("This sign-in is not waiting for a code.");
     session.acceptsCode = false;
     // Keep every client in sync while the CLI exchanges the code, before it exits.
     session.emit({ _tag: "verifying" });
@@ -453,6 +502,8 @@ export class ProviderAccountLogin {
 
   /** Explicit account removal must not silently ignore keychain logout failures. */
   async logout(account: PreparedProviderAccountLogin): Promise<void> {
+    // Managed Google profiles force file storage; removal deletes the whole private profile.
+    if (account.driver === "antigravity") return;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
     timer.unref();

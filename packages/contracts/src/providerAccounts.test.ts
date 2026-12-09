@@ -12,6 +12,13 @@ describe("ProviderAccountsSetAutoSwitchInput", () => {
   const input = (fields: Record<string, unknown>) =>
     decode({ driver: "codex", enabled: true, ...fields });
 
+  it("accepts known Antigravity quota pools and rejects unknown pool names", () => {
+    for (const antigravityQuotaPool of ["gemini", "thirdParty", "all"]) {
+      expect(input({ driver: "antigravity", antigravityQuotaPool })._tag).toBe("Success");
+    }
+    expect(input({ driver: "antigravity", antigravityQuotaPool: "unknown" })._tag).toBe("Failure");
+  });
+
   it("keeps the weekly threshold between 1% and 25%", () => {
     expect(input({})._tag).toBe("Success");
     for (const weeklyThresholdPercent of [1, 2, 25]) {

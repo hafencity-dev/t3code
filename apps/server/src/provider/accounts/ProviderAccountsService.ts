@@ -3,10 +3,16 @@
 // fork: provider accounts
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
+import * as Digest from "effect/crypto/Digest";
+import { resolveAntigravityInstanceDirectories } from "../antigravityAuthSupport.ts";
+import { antigravityAccountContinuationKey } from "./AntigravityAccountHome.ts";
+import { defaultProviderContinuationIdentity } from "@t3tools/provider-core/server/driver";
+import { signInAntigravityAccount } from "./AntigravityAccountLogin.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   defaultInstanceIdForDriver,
   ProviderAccountError,
+  ProviderSetupError,
   ProviderAccountId,
   ProviderDriverKind,
   type ProviderAccount,
@@ -184,6 +190,17 @@ const io = <A>(operation: () => Promise<A>) => Effect.uninterruptible(interrupti
 /** The live snapshot, when it describes this entry; otherwise the entry's stored numbers apply. */
 function ownSnapshot(entry: ProviderAccountEntry, provider: ServerProvider | undefined) {
   if (entry.driver === "codex" && provider?.auth.subscriptionSharing) return undefined;
+  if (entry.driver === "antigravity" && provider) {
+    const identity = defaultProviderContinuationIdentity({
+      driverKind: ProviderDriverKind.make("antigravity"),
+      instanceId: provider.instanceId,
+    });
+    if (
+      provider.continuation?.groupKey !==
+      antigravityAccountContinuationKey(identity.continuationKey, entry.homePath)
+    )
+      return undefined;
+  }
   const metadata = entry.lastUsage;
   // The live Claude snapshot describes whoever is signed in to the active home. It belongs to
   // this entry only while it reports the entry's own identity; a terminal login elsewhere must
@@ -340,6 +357,7 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
     settings.managedPolicy,
     yield* HostProcess.Environment,
   );
+  const agyId = defaultInstanceIdForDriver(ProviderDriverKind.make("antigravity"));
   const blockedReason = (driver: ProviderAccountDriver) =>
     ManagedProviders.disallowedDriverReason(
       settings.managedPolicy,
@@ -355,7 +373,14 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
     current?: ServerSettings,
   ) {
     const policyBlock = blockedReason(driver);
-    if (policyBlock !== undefined || driver !== "codex") return policyBlock;
+    if (policyBlock !== undefined) return policyBlock;
+    if (driver === "antigravity") {
+      const instance = yield* instances.getInstance(agyId);
+      return instance?.enabled && instance.accountProfiles
+        ? undefined
+        : "Enable Antigravity with a personal Google sign-in in provider settings.";
+    }
+    if (driver !== "codex") return undefined;
     const codex = yield* resolveProviderAccountConfig(current ?? (yield* readSettings), "codex");
     // Managed ChatGPT stores its credentials outside the CLI homes this switcher controls.
     return codex.setupMode === "managed"
@@ -570,7 +595,7 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
   });
   const mutation = yield* Semaphore.make(1);
   // Bumped per group on every switch so an in-flight probe can tell it started earlier.
-  const checkoutGeneration = { claudeAgent: 0, codex: 0 };
+  const checkoutGeneration = { claudeAgent: 0, codex: 0, antigravity: 0 };
   const switcher = makeProviderAccountSwitch({ settings, sessions, snapshots, instances });
   const observedAccounts = new Map<ProviderAccountDriver, { id: string; checkedAt?: string }>();
   const staleSnapshots = new Map<ProviderAccountDriver, string>();
@@ -633,6 +658,24 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
         environment,
         currentHome: home,
         sharedHome: home,
+      } as const;
+    }
+    if (driver === "antigravity") {
+      const settings = yield* resolveProviderAccountConfig(current, driver);
+      const directories = yield* resolveAntigravityInstanceDirectories(config.stateDir, agyId).pipe(
+        Effect.provide(Digest.layerWebCrypto),
+        Effect.provide(context),
+        Effect.mapError(
+          () => new ProviderAccountError({ message: "Unable to resolve the Google profile." }),
+        ),
+      );
+      const homePath = settings.accountHomePath?.trim() ?? "";
+      return {
+        driver,
+        settings: { ...settings, homePath },
+        environment,
+        currentHome: homePath,
+        sharedHome: directories.profile,
       } as const;
     }
     const providerSettings = yield* resolveProviderAccountConfig(current, driver);
@@ -718,14 +761,22 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
   const listDetailed = Effect.fn("providerAccounts.listDetailed")(function* () {
     const providerSnapshots = yield* providers.getProviders;
     const current = yield* readSettings;
-    const allowedDrivers = yield* Effect.filter(["claudeAgent", "codex"] as const, (driver) =>
-      accountBlockReason(driver, current).pipe(Effect.map((reason) => reason === undefined)),
+    const allowedDrivers = yield* Effect.filter(
+      ["claudeAgent", "codex", "antigravity"] as const,
+      (driver) =>
+        accountBlockReason(driver, current).pipe(Effect.map((reason) => reason === undefined)),
     );
     const groups = yield* Effect.forEach(allowedDrivers, (driver) =>
       Effect.gen(function* () {
         const state = yield* groupState(driver);
         const registry = yield* registryEffect;
         const automatic = yield* io(() => registry.getAutoSwitch(driver));
+        const google = driver === "antigravity" ? yield* instances.getInstance(agyId) : undefined;
+        const usageAllowed =
+          driver !== "antigravity" ||
+          (google?.accountProfiles ? yield* google.accountProfiles.canReadUsage : false);
+        const quotaPool =
+          driver === "antigravity" ? (automatic.antigravityQuotaPool ?? "gemini") : undefined;
         const automaticState = autoSwitch?.getState(driver);
         const instanceId = defaultInstanceIdForDriver(ProviderDriverKind.make(driver));
         const candidate = providerSnapshots.find((provider) => provider.instanceId === instanceId);
@@ -774,13 +825,16 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
           id: state.activeAccountId,
           ...(candidate ? { checkedAt: candidate.checkedAt } : {}),
         });
-        const overrides = [
-          "ANTHROPIC_API_KEY",
-          "ANTHROPIC_AUTH_TOKEN",
-          "CLAUDE_CODE_OAUTH_TOKEN",
-          "OPENAI_API_KEY",
-          "CLAUDE_SECURESTORAGE_CONFIG_DIR",
-        ].filter((key) => Boolean(state.environment[key]));
+        const overrides =
+          driver === "antigravity"
+            ? []
+            : [
+                "ANTHROPIC_API_KEY",
+                "ANTHROPIC_AUTH_TOKEN",
+                "CLAUDE_CODE_OAUTH_TOKEN",
+                "OPENAI_API_KEY",
+                "CLAUDE_SECURESTORAGE_CONFIG_DIR",
+              ].filter((key) => Boolean(state.environment[key]));
         const warning = [
           state.warning,
           ...(overrides.length
@@ -828,12 +882,13 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
             activeAttempt = cache.get(id);
           }
           const nextAllowedAt = active
-            ? cache.nextAllowedAt(id, now, activeAttempt, true)
+            ? cache.nextAllowedAt(id, now, activeAttempt, true, quotaPool)
             : cache.nextAllowedAt(
                 ProviderAccountId.make(entry.id),
                 now,
                 previousUsage(entry),
                 true,
+                quotaPool,
               );
           const lastFailureKind = active
             ? activeAttempt?.lastFailureKind
@@ -856,10 +911,20 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
                 }
               : undefined,
           );
+          if (!usageAllowed)
+            return {
+              ...account,
+              usage: {
+                checkedAt: entry.lastUsage?.checkedAt ?? entry.createdAt,
+                windows: [],
+                needsUsageAccess: true as const,
+              },
+            };
           return active && !verdict.live ? { ...account, usagePending: true as const } : account;
         });
         const activeEntry = state.accounts.find((entry) => entry.id === state.activeAccountId);
         const activeUsageLive =
+          usageAllowed &&
           verdict.live &&
           activeEntry !== undefined &&
           ownSnapshot(activeEntry, snapshot) !== undefined;
@@ -893,6 +958,9 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
             weeklyThresholdPercent: automatic.weeklyThresholdPercent,
             ...(driver === "claudeAgent"
               ? { includeFableUsage: automatic.includeFableUsage ?? false }
+              : {}),
+            ...(driver === "antigravity"
+              ? { antigravityQuotaPool: automatic.antigravityQuotaPool ?? "gemini" }
               : {}),
             ...(automatic.enabled ? automaticState : {}),
             state: !automatic.enabled
@@ -1077,6 +1145,30 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
   const holds = makeProviderAccountHolds();
   // Manual active-account checks bypass the provider's success cache, but share one
   // admission gate across clients so Refresh cannot turn a 429 into repeated probes.
+  const readGoogleUsage = Effect.fn("providerAccounts.readGoogleUsage")(function* (
+    profile: string,
+  ) {
+    const instance = yield* instances.getInstance(agyId);
+    if (!instance?.accountProfiles)
+      return yield* new ProviderAccountError({
+        message: "Antigravity account usage is unavailable.",
+      });
+    const usage = yield* instance.accountProfiles
+      .usage(profile)
+      .pipe(
+        Effect.mapError(
+          () => new ProviderAccountError({ message: "Could not read Antigravity usage." }),
+        ),
+      );
+    const signedOut =
+      usage.unavailable?.reason === "unsupported" &&
+      usage.unavailable.message === "Sign in with Google to see Antigravity limits.";
+    return {
+      checkedAt: usage.checkedAt,
+      usage,
+      status: signedOut ? ("signedOut" as const) : ("ready" as const),
+    };
+  });
   const refreshActiveAccountUsage = Effect.fn("providerAccounts.refreshActiveUsage")(function* (
     id: ProviderAccountId,
   ) {
@@ -1087,6 +1179,17 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
     if (state.activeAccountId !== id || (entry.driver === "claudeAgent" && claudeBarrier))
       return yield* new AccountUsageProbeStaleError({ message: "Account changed before refresh." });
     const instanceId = defaultInstanceIdForDriver(ProviderDriverKind.make(entry.driver));
+    if (entry.driver === "antigravity") {
+      const result = yield* holds.shared(id)(readGoogleUsage(entry.homePath || state.sharedHome));
+      if (
+        generation !== checkoutGeneration.antigravity ||
+        (yield* groupState(entry.driver)).activeAccountId !== id
+      )
+        return yield* new AccountUsageProbeStaleError({
+          message: "Account changed during refresh.",
+        });
+      return result;
+    }
     const refreshed = yield* holds.shared(id)(refreshInstanceLive(instanceId));
     if (
       generation !== checkoutGeneration[entry.driver] ||
@@ -1130,26 +1233,32 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
           message: "Account has no saved store to probe.",
         });
       const input = { homePath, cwd: config.cwd };
-      const result = yield* holds.shared(entry.id)(
-        (state.driver === "claudeAgent"
-          ? probe({
+      const result: AccountUsage = yield* holds.shared(entry.id)(
+        Effect.gen(function* () {
+          if (state.driver === "antigravity") {
+            // A removal may have completed while a quota read was waiting for this profile.
+            yield* io(() => registry.get(entry.id));
+            return yield* readGoogleUsage(homePath);
+          }
+          if (state.driver === "claudeAgent")
+            return yield* probe({
               ...input,
               driver: state.driver,
               settings: state.settings,
               environment: inactiveClaudeProbeEnvironment(state.environment),
-            })
-          : probe({
-              ...input,
-              driver: state.driver,
-              settings: state.settings,
-              environment: state.environment,
-            })
-        ).pipe(Effect.provide(context)),
+            });
+          return yield* probe({
+            ...input,
+            driver: state.driver,
+            settings: state.settings,
+            environment: state.environment,
+          });
+        }).pipe(Effect.provide(context)),
       );
       // A probe measures whoever is signed in to the store. Numbers of another identity
       // must never land on this entry.
       const expectedEmail = entry.lastUsage?.email;
-      const reportedEmail = "email" in result ? result.email : undefined;
+      const reportedEmail = result.email;
       if (
         reportedEmail &&
         expectedEmail &&
@@ -1192,6 +1301,7 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
       (account) =>
         Effect.gen(function* () {
           if (
+            (account.driver === "antigravity" && account.usage?.needsUsageAccess) ||
             (account.active && !input.accountIds?.includes(account.id)) ||
             account.status === "pending" ||
             (account.status === "error" && Boolean(account.message)) ||
@@ -1219,6 +1329,13 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
           const { usage: result, measured: fresh } = yield* cache.refreshMeasured({
             id: account.id,
             active: account.active,
+            ...(account.driver === "antigravity"
+              ? {
+                  antigravityQuotaPool:
+                    snapshot.groups.find((group) => group.driver === "antigravity")?.autoSwitch
+                      .antigravityQuotaPool ?? "gemini",
+                }
+              : {}),
             includeFableUsage:
               account.driver === "claudeAgent" &&
               claudeGroup?.autoSwitch.includeFableUsage === true,
@@ -1257,7 +1374,7 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
     if (windowPrimer) yield* windowPrimer.notify;
     // New candidate numbers can change the auto-switch decision; its own probes re-read.
     if (notifyAutoSwitch && autoSwitch)
-      for (const driver of ["claudeAgent", "codex"] as const)
+      for (const driver of ["claudeAgent", "codex", "antigravity"] as const)
         if (
           snapshot.groups
             .find((group) => group.driver === driver)
@@ -1279,7 +1396,7 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
         config.stateDir,
         "fork",
         "provider-accounts",
-        entry.driver === "claudeAgent" ? "claude" : "codex",
+        entry.driver === "claudeAgent" ? "claude" : entry.driver,
         entry.accountId,
       );
       if (NodePath.resolve(entry.homePath) !== NodePath.resolve(expected))
@@ -1289,6 +1406,59 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
     });
 
   const login = createLogin({
+    googleLogin: (owner, account, prompt, signal) =>
+      runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const instance = yield* instances.getInstance(agyId);
+            if (!instance?.accountProfiles)
+              return yield* new ProviderAccountError({
+                message: "Enable Google sign-in in Antigravity settings first.",
+              });
+            const auth = yield* instance.accountProfiles.auth(account.homePath);
+            const state = yield* groupState("antigravity");
+            const stopSessions =
+              state.activeAccountId !== account.accountId
+                ? Effect.void
+                : Effect.gen(function* () {
+                    const snapshot = yield* snapshots.getShellSnapshot();
+                    if (
+                      snapshot.threads.some(
+                        (thread) =>
+                          thread.providerInstanceId === agyId &&
+                          (thread.activeRunId !== null ||
+                            ["preparing", "running", "waiting"].includes(thread.status) ||
+                            (thread.pendingBackgroundTasks?.length ?? 0) > 0),
+                      )
+                    )
+                      return yield* new ProviderAccountError({
+                        message: "Finish running Antigravity turns before signing in again.",
+                      });
+                    yield* sessions.closeInstance(agyId);
+                  }).pipe(
+                    Effect.mapError(
+                      () =>
+                        new ProviderSetupError({
+                          instanceId: agyId,
+                          operation: "start",
+                          detail: "Finish running Antigravity turns before signing in again.",
+                        }),
+                    ),
+                  );
+            yield* signInAntigravityAccount(auth, agyId, owner, prompt, stopSessions);
+            return {};
+          }),
+        ).pipe(Effect.result),
+        { signal },
+      ).then((result) => {
+        if (result._tag === "Failure")
+          throw new ProviderAccountLoginError(
+            result.failure._tag === "ProviderSetupError"
+              ? result.failure.detail
+              : result.failure.message,
+          );
+        return result.success;
+      }),
     prepare: (input) =>
       runPromise(
         mutation.withPermit(
@@ -1364,7 +1534,9 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
             const written: ClaudeCredentialIdentity = writtenPath
               ? yield* Effect.promise(() => readClaudeConfigIdentity(writtenPath))
               : {};
-            const writtenMatches = written.email?.toLowerCase() === identity.email.toLowerCase();
+            const writtenMatches =
+              written.email !== undefined &&
+              written.email.toLowerCase() === identity.email?.toLowerCase();
             const workspaceId =
               account.driver === "codex"
                 ? identity.workspaceId
@@ -1372,7 +1544,7 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
                   ? written.workspaceId
                   : undefined;
             const signedIn: ClaudeCredentialIdentity = {
-              email: identity.email,
+              ...(identity.email ? { email: identity.email } : {}),
               ...(written.accountUuid && writtenMatches
                 ? { accountUuid: written.accountUuid }
                 : {}),
@@ -1404,7 +1576,10 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
               yield* recordActivity({
                 driver: account.driver,
                 kind: "login.failed",
-                labels: { account: identity.email, to: duplicate.label },
+                labels: {
+                  account: identity.email ?? self?.label ?? "Google account",
+                  to: duplicate.label,
+                },
                 outcome: "failed",
               });
               return {
@@ -1422,9 +1597,13 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
                 lastUsage: { ...identity, ...signedIn, checkedAt },
               }),
             );
-            if (account.unnamed)
-              yield* io(() => registry.rename(account.accountId, identity.email));
-            const label = account.unnamed ? identity.email : (self?.label ?? identity.email);
+            if (account.unnamed && identity.email)
+              yield* io(() => registry.rename(account.accountId, identity.email!));
+            const label =
+              (account.unnamed ? identity.email : undefined) ??
+              self?.label ??
+              identity.email ??
+              "Google account";
             yield* recordActivity(
               duplicate
                 ? {
@@ -1440,7 +1619,9 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
                     kind: account.existing ? "login.reauthenticated" : "login.added",
                     accountId: ProviderAccountId.make(account.accountId),
                     labels: { account: label },
-                    ...(label === identity.email ? {} : { reason: identity.email }),
+                    ...(identity.email && label !== identity.email
+                      ? { reason: identity.email }
+                      : {}),
                     outcome: "ok",
                   },
             );
@@ -1539,6 +1720,10 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
     if (entry.driver === "claudeAgent" && state.warning)
       return yield* new ProviderAccountError({ message: state.warning });
     if (state.activeAccountId === entry.id) return yield* list();
+    if (entry.driver === "antigravity" && login.isBusy(state.activeAccountId))
+      return yield* new ProviderAccountError({
+        message: "Finish Google sign-in before switching accounts.",
+      });
     // In-flight probes and window starts of either account finish first; new ones wait.
     return yield* holds.exclusive([state.activeAccountId, entry.id])(
       switchHeld(input, entry, state),
@@ -1656,7 +1841,7 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
         state.settings.homePath,
       ),
     );
-    if (entry.kind === "managed") {
+    if (entry.driver === "codex" && entry.kind === "managed") {
       yield* io(() =>
         materializeCodexAccountHome({
           homePath: entry.homePath,
@@ -1690,7 +1875,13 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
       directMode: entry.homePath === "",
       ...(input.interruptRunning === undefined ? {} : { interruptRunning: input.interruptRunning }),
     });
-    checkoutGeneration.codex++;
+    checkoutGeneration[entry.driver]++;
+    if (entry.driver === "antigravity") {
+      // The lightweight health check cannot authenticate a newly selected Google profile.
+      const instance = yield* instances.getInstance(agyId);
+      if (instance?.refreshModels)
+        yield* instance.refreshModels().pipe(Effect.ignore, Effect.forkIn(scope));
+    }
     return yield* list();
   });
 
@@ -1789,28 +1980,33 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
       return yield* new ProviderAccountError({
         message: "Default, active, or signing-in accounts cannot be removed.",
       });
-    if (entry.kind === "managed") {
-      const account = {
-        accountId: entry.id,
-        driver: entry.driver,
-        homePath: entry.homePath,
-        existing: true,
-        binaryPath: state.settings.binaryPath,
-        environment: state.environment,
-        cwd: config.cwd,
-      };
-      yield* io(() => login.logout(account));
-      if (handOff) {
-        yield* io(() => registry.setClaudeActiveAccount(handOff));
-        // Same live credentials: keep the provider snapshot instead of masking it as stale.
-        const observed = observedAccounts.get("claudeAgent");
-        if (observed) observedAccounts.set("claudeAgent", { ...observed, id: handOff });
-        checkoutGeneration.claudeAgent++;
-        cache.forget(handOff);
+    const removeProfile = Effect.gen(function* () {
+      if (entry.kind === "managed") {
+        const account = {
+          accountId: entry.id,
+          driver: entry.driver,
+          homePath: entry.homePath,
+          existing: true,
+          binaryPath: state.settings.binaryPath,
+          environment: state.environment,
+          cwd: config.cwd,
+        };
+        yield* io(() => login.logout(account));
+        if (handOff) {
+          yield* io(() => registry.setClaudeActiveAccount(handOff));
+          // Same live credentials: keep the provider snapshot instead of masking it as stale.
+          const observed = observedAccounts.get("claudeAgent");
+          if (observed) observedAccounts.set("claudeAgent", { ...observed, id: handOff });
+          checkoutGeneration.claudeAgent++;
+          cache.forget(handOff);
+        }
+        yield* deleteManagedHome(account);
       }
-      yield* deleteManagedHome(account);
-    }
-    yield* io(() => registry.remove(input.accountId, state.currentHome));
+      yield* io(() => registry.remove(input.accountId, state.currentHome));
+    });
+    yield* entry.driver === "antigravity"
+      ? holds.exclusive([entry.id])(removeProfile)
+      : removeProfile;
     yield* recordActivity({
       driver: entry.driver,
       kind: "account.removed",
@@ -1839,6 +2035,7 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
         ...(input.includeFableUsage === undefined
           ? {}
           : { includeFableUsage: input.includeFableUsage }),
+        ...(input.antigravityQuotaPool ? { antigravityQuotaPool: input.antigravityQuotaPool } : {}),
         ...(input.weeklyThresholdPercent === undefined
           ? {}
           : { weeklyThresholdPercent: input.weeklyThresholdPercent }),
@@ -1848,7 +2045,8 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
       before.enabled !== after.enabled ||
       before.thresholdPercent !== after.thresholdPercent ||
       before.weeklyThresholdPercent !== after.weeklyThresholdPercent ||
-      Boolean(before.includeFableUsage) !== Boolean(after.includeFableUsage)
+      Boolean(before.includeFableUsage) !== Boolean(after.includeFableUsage) ||
+      before.antigravityQuotaPool !== after.antigravityQuotaPool
     )
       yield* recordActivity({
         driver: input.driver,
@@ -1859,6 +2057,9 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
           ...(before.enabled === after.enabled ? {} : { enabledChanged: true }),
           thresholdPercent: after.thresholdPercent,
           weeklyThresholdPercent: after.weeklyThresholdPercent,
+          ...(after.antigravityQuotaPool !== before.antigravityQuotaPool
+            ? { antigravityQuotaPool: after.antigravityQuotaPool }
+            : {}),
           ...(Boolean(before.includeFableUsage) === Boolean(after.includeFableUsage)
             ? {}
             : { includeFableUsage: after.includeFableUsage === true }),
@@ -1950,7 +2151,9 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
     ),
     Stream.flatMap(() =>
       Stream.fromIterable(
-        (["claudeAgent", "codex"] as const).filter((driver) => autoSwitch?.needsIdle(driver)),
+        (["claudeAgent", "codex", "antigravity"] as const).filter((driver) =>
+          autoSwitch?.needsIdle(driver),
+        ),
       ),
     ),
   );
@@ -1981,10 +2184,33 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
           usage &&
           !usage.unavailable &&
           usage.windows.length > 0 &&
-          usageConfirmed(usage, now, automatic.includeFableUsage);
-        if (!confirmed && !cache.canProbe(account.id, now, previous, true)) {
+          usageConfirmed(
+            usage,
+            now,
+            automatic.includeFableUsage,
+            driver === "antigravity" ? (automatic.antigravityQuotaPool ?? "gemini") : undefined,
+          );
+        if (
+          !confirmed &&
+          !cache.canProbe(
+            account.id,
+            now,
+            previous,
+            true,
+            driver === "antigravity" ? (automatic.antigravityQuotaPool ?? "gemini") : undefined,
+          )
+        ) {
           probeBlocked.add(account.id);
-          probeWakeAt.set(account.id, cache.nextAllowedAt(account.id, now, previous, true));
+          probeWakeAt.set(
+            account.id,
+            cache.nextAllowedAt(
+              account.id,
+              now,
+              previous,
+              true,
+              driver === "antigravity" ? (automatic.antigravityQuotaPool ?? "gemini") : undefined,
+            ),
+          );
         }
       }
       return {

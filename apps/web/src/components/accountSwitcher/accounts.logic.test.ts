@@ -603,13 +603,15 @@ describe("copy helpers", () => {
     expect(shortPlanLabel("Claude Subscription")).toBe("Subscription");
   });
   it("describes stopping one or several running turns", () => {
-    expect(stopTurnsCopy("Work", 1)).toEqual({
+    expect(stopTurnsCopy("Work", 1, "codex")).toEqual({
       title: "Stop 1 running turn?",
       description:
         "Switching Codex to Work restarts it. The running turn stops now. Its thread keeps its history and can continue on Work.",
     });
-    expect(stopTurnsCopy("Work", 2).title).toBe("Stop 2 running turns?");
-    expect(stopTurnsCopy("Work", 2).description).toContain("The 2 running turns stop now.");
+    expect(stopTurnsCopy("Work", 2, "codex").title).toBe("Stop 2 running turns?");
+    expect(stopTurnsCopy("Work", 2, "codex").description).toContain(
+      "The 2 running turns stop now.",
+    );
   });
   it("falls back to a description of the login when there is no distinct email", () => {
     expect(accountSubtitle(account("a", undefined, { email: "a@x.dev" }))).toBe("a@x.dev");
@@ -826,13 +828,54 @@ describe("account switch modes", () => {
     expect(accountSwitchBusyTurnCount("restart", new Error("Switch failed"))).toBeNull();
     expect(accountSwitchBusyTurnCount("restart", null)).toBeNull();
   });
+  it("shows the selected Antigravity quota without hiding the other model group's usage", () => {
+    const windows = [
+      {
+        id: "gemini-5h",
+        label: "Gemini Models · 5-hour",
+        kind: "session" as const,
+        usedPercent: 20,
+      },
+      {
+        id: "3p-5h",
+        label: "Claude and GPT models · 5-hour",
+        kind: "session" as const,
+        usedPercent: 99,
+      },
+    ];
+    const google = account("work", undefined, {
+      driver: "antigravity",
+      usage: { checkedAt: new Date(NOW).toISOString(), windows },
+    });
+    expect(remainingPercent(google, NOW)).toBe(80);
+    expect(remainingPercent(google, NOW, false, "all")).toBe(1);
+    expect(
+      remainingPercent(
+        { ...google, usage: { ...google.usage!, windows: windows.slice(0, 1) } },
+        NOW,
+        false,
+        "all",
+      ),
+    ).toBeNull();
+    expect(remainingPercent(google, NOW, false, "thirdParty")).toBe(1);
+    expect(accountUsageCell(windows, "session", false, "gemini")).toEqual({
+      tightest: windows[0],
+      all: windows,
+    });
+    expect(accountUsageCell(windows.slice(1), "session", false, "gemini").tightest).toBeUndefined();
+    expect(accountUsageCell(windows, "session", false, "all").tightest).toEqual(windows[1]);
+    expect(stopTurnsCopy("Work", 1, "antigravity").description).toContain("Antigravity");
+    expect(accountSwitchSuccess("restart", "Work", "antigravity").title).toBe(
+      "Switched Antigravity to Work",
+    );
+  });
   it("explains that Claude's running sessions continue after a hot switch", () => {
-    expect(accountSwitchSuccess("hot", "Work")).toEqual({
+    expect(accountSwitchSuccess("hot", "Work", "claudeAgent")).toEqual({
       title: "Switched Claude Code to Work",
       description:
         "Running sessions use it from their next request. On macOS this can take up to 30 seconds.",
     });
-    expect(accountSwitchSuccess("restart", "Work")).toEqual({
+    expect(accountSwitchSuccess("restart", "Work", "codex")).toEqual({
       title: "Switched Codex to Work",
       description: "Codex restarted on the new account.",
     });

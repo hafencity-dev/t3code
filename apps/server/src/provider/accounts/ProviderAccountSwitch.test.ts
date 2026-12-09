@@ -82,6 +82,23 @@ describe("ProviderAccountSwitch config", () => {
         },
       },
     });
+    const antigravityId = defaultInstanceIdForDriver(ProviderDriverKind.make("antigravity"));
+    for (const [directMode, expectedProfile] of [
+      [false, "/profile"],
+      [true, ""],
+    ] as const) {
+      expect(
+        makeProviderAccountSwitchPatch(empty, {
+          driver: "antigravity",
+          homePath: "/profile",
+          directMode,
+        }),
+      ).toEqual({
+        providerInstances: {
+          [antigravityId]: { driver: "antigravity", config: { accountHomePath: expectedProfile } },
+        },
+      });
+    }
     const claudeId = defaultInstanceIdForDriver(ProviderDriverKind.make("claudeAgent"));
     expect(makeProviderAccountSwitchPatch(empty, { driver: "claudeAgent", homePath: "" })).toEqual({
       providerInstances: { [claudeId]: { driver: "claudeAgent", config: { homePath: "" } } },

@@ -168,9 +168,9 @@ const setup = Effect.gen(function* () {
 });
 
 // One Antigravity step with 100 input and 7 output tokens on 2026-08-01T10:00Z.
-const writeAntigravityStep = async (conversations: string) => {
+const writeAntigravityStep = async (conversations: string, database = "profile.db") => {
   await NodeFSP.mkdir(conversations, { recursive: true });
-  const db = new NodeSqlite.DatabaseSync(NodePath.join(conversations, "profile.db"));
+  const db = new NodeSqlite.DatabaseSync(NodePath.join(conversations, database));
   try {
     db.exec("CREATE TABLE steps (idx INTEGER, metadata BLOB)");
     const metadata = new Uint8Array([
@@ -1455,12 +1455,31 @@ describe("UsageService", () => {
         "antigravity-acp",
         "conversations",
       );
+      const accountHistory = NodePath.join(
+        stateDir,
+        "fork",
+        "provider-accounts",
+        "antigravity",
+        "d883e711-39b8-42df-ad61-f30777ce0f7d",
+        "antigravity-acp",
+        "conversations",
+      );
+      yield* Effect.promise(() => writeAntigravityStep(accountHistory, "second-account.db"));
       yield* Effect.promise(() => writeAntigravityStep(conversations));
       yield* Effect.gen(function* () {
         assert.strictEqual((yield* ServerConfig.ServerConfig).stateDir, stateDir);
         const service = yield* UsageService.make;
         const summary = yield* service.readSummary(WINDOW);
         const root = yield* Effect.promise(() => NodeFSP.realpath(conversations));
+        const accountRoot = yield* Effect.promise(() => NodeFSP.realpath(accountHistory));
+        assert.isTrue(
+          summary.buckets.some(
+            (bucket) =>
+              bucket.provider === "antigravity" &&
+              bucket.sourcePath === accountRoot &&
+              bucket.totals.outputTokens === 7,
+          ),
+        );
         assert.include(
           summary.sources
             .filter((source) => source.fingerprint.provider === "antigravity")
@@ -1499,6 +1518,21 @@ describe("UsageService", () => {
           "conversations",
         );
         yield* Effect.promise(() => writeAntigravityStep(conversations));
+        yield* Effect.promise(() =>
+          writeAntigravityStep(
+            NodePath.join(
+              home,
+              prefix,
+              "userdata",
+              "fork",
+              "provider-accounts",
+              "antigravity",
+              "d883e711-39b8-42df-ad61-f30777ce0f7d",
+              "antigravity-acp",
+              "conversations",
+            ),
+          ),
+        );
         const denied = {
           ...settings,
           providerInstances: {

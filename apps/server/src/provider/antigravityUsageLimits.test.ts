@@ -191,6 +191,11 @@ describe("Antigravity usage limits", () => {
         expected: { reason: "unsupported", message: expect.stringContaining("Sign in") },
       },
       {
+        name: "a throttled quota request",
+        script: "echo 'HTTP 429: token=private-response-details' >&2; exit 1",
+        expected: { reason: "probeFailed", message: "Antigravity usage is rate limited." },
+      },
+      {
         name: "a failed read",
         script: "echo 'Error: network unreachable' >&2; exit 1",
         expected: { reason: "probeFailed" },

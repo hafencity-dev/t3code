@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
+  defaultInstanceIdForDriver,
   EnvironmentId,
   MessageId,
   NodeId,
@@ -96,6 +97,7 @@ const outdatedManagedRuntime: ProviderInstallState = {
 const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
   options: {
     readonly config?: Partial<AntigravitySettings>;
+    readonly useDefaultInstance?: boolean;
     readonly enabled?: boolean;
     /** Extra instance variables, such as ones a parent T3 turn already exported. */
     readonly environment?: ReadonlyArray<{ readonly name: string; readonly value: string }>;
@@ -127,7 +129,9 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
   const baseEnv = yield* HostProcess.Environment;
   const bundledCatalog = yield* ModelCatalog.ModelCatalog;
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-antigravity-driver-" });
-  const instanceId = ProviderInstanceId.make(path.basename(root));
+  const instanceId = options.useDefaultInstance
+    ? defaultInstanceIdForDriver(ProviderDriverKind.make("antigravity"))
+    : ProviderInstanceId.make(path.basename(root));
   const mockAgentPath = yield* path.fromFileUrl(
     new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
   );
@@ -1363,6 +1367,54 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
     if (!next) return yield* Effect.die("Antigravity did not publish usage limits.");
     return next;
   });
+
+  it.effect.skipIf(windowsHost)("launches and reads Google accounts in isolated profiles", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const path = yield* Path.Path;
+      const id = "045a71db-e321-4a63-a5db-b85d8330662b";
+      const managed = path.join(config.stateDir, "fork", "provider-accounts", "antigravity", id);
+      const h = yield* makeHarness({
+        useDefaultInstance: true,
+        config: { accountHomePath: managed },
+        // Only the original profile has a token.
+        signedIn: true,
+        usageAccess: Effect.succeed(true),
+        usageVersion: "1.5.22",
+        usageStdout: JSON.stringify({
+          status: "SUCCESS",
+          command: {
+            name: "usage",
+            data: {
+              groups: [
+                {
+                  name: "Gemini",
+                  buckets: [{ id: "gemini-weekly", window: "weekly", remaining_fraction: 0.6 }],
+                },
+              ],
+            },
+          },
+        }),
+      });
+      const profiles = h.instance.accountProfiles;
+      if (!profiles) return yield* Effect.die("Missing Google profiles");
+      expect((yield* profiles.usage(managed)).unavailable?.reason).toBe("unsupported");
+      expect((yield* profiles.usage(h.profileDirectory)).windows[0]?.id).toBe("gemini-weekly");
+      expect(yield* Effect.isFailure(profiles.usage(config.stateDir))).toBe(true);
+      expect(yield* Effect.isFailure(profiles.auth(config.stateDir))).toBe(true);
+      yield* h.refresh();
+      expect((yield* h.instance.snapshot.getSnapshot).continuation?.groupKey).toBe(
+        h.instance.continuationIdentity.continuationKey,
+      );
+      expect(h.instance.continuationIdentity.continuationKey.endsWith(`:profile:${id}`)).toBe(true);
+      expect(
+        h.launches
+          .filter((launch) => launch.agent && launch.args[0] === "acp")
+          .map((launch) => launch.profileDirectory),
+      ).toEqual([managed]);
+      yield* h.assertClosed;
+    }),
+  );
 
   it.effect.skipIf(windowsHost)("does not run agy usage when usage access is denied", () =>
     Effect.gen(function* () {

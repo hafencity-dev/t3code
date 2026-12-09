@@ -1,10 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
 import { TriangleAlertIcon, UsersIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { environmentPresentations } from "../../state/presentation";
 import { useEnvironmentQuery } from "../../state/query";
-import { ClaudeAI, OpenAI } from "../Icons";
+import { accountDriverIcons } from "./accountDriverIcons";
 import { Badge } from "../ui/badge";
 import { Dialog } from "../ui/dialog";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../ui/sidebar";
@@ -23,6 +24,7 @@ import {
 import { providerAccountsEnvironment } from "./state";
 
 export function SidebarAccountSwitcherButton() {
+  const gt = useGT();
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   const providersByEnvironment = useAtomValue(environmentPresentations.providersByEnvironmentAtom);
   const autoEvents = useAtomValue(autoSwitchEventsAtom);
@@ -70,15 +72,28 @@ export function SidebarAccountSwitcherButton() {
     const group = groups.find((group) => group.driver === driver);
     if (!group || !shouldShowAccountBadge(group, providers, now)) return [];
     const active = group.accounts.find((account) => account.active);
-    return [{ driver, active, includeFableUsage: group.autoSwitch.includeFableUsage }];
-  });
-  const warning = activeAccounts.flatMap(({ driver, active, includeFableUsage }) => {
-    if (!active || accountTone(active, now, includeFableUsage) === "secondary") return [];
-    const remaining = remainingPercent(active, now, includeFableUsage);
     return [
-      `${ACCOUNT_DRIVER_LABELS[driver]}: ${active.status !== "ready" ? "Not ready" : `${Math.round(remaining ?? 0)}% left`}`,
+      {
+        driver,
+        active,
+        includeFableUsage: group.autoSwitch.includeFableUsage,
+        antigravityQuotaPool: group.autoSwitch.antigravityQuotaPool,
+      },
     ];
   });
+  const warning = activeAccounts.flatMap(
+    ({ driver, active, includeFableUsage, antigravityQuotaPool }) => {
+      if (
+        !active ||
+        accountTone(active, now, includeFableUsage, antigravityQuotaPool) === "secondary"
+      )
+        return [];
+      const remaining = remainingPercent(active, now, includeFableUsage, antigravityQuotaPool);
+      return [
+        `${ACCOUNT_DRIVER_LABELS[driver]}: ${active.status !== "ready" ? "Not ready" : `${Math.round(remaining ?? 0)}% left`}`,
+      ];
+    },
+  );
   return (
     <>
       <div className="px-2">
@@ -96,38 +111,52 @@ export function SidebarAccountSwitcherButton() {
                     }}
                   >
                     <UsersIcon />
-                    <span className="shrink-0">Accounts</span>
+                    <span className="shrink-0">
+                      <T>Accounts</T>
+                    </span>
                     <span className="ml-auto flex min-w-0 gap-1 group-data-[collapsible=icon]:hidden">
                       {groups.some((group) => group.autoSwitch.enabled) ? (
                         <Badge size="sm" variant="outline">
-                          Auto
+                          <T>Auto</T>
                         </Badge>
                       ) : null}
-                      {activeAccounts.map(({ driver, active, includeFableUsage }) => {
-                        const Mark = driver === "claudeAgent" ? ClaudeAI : OpenAI;
-                        return (
-                          <Badge
-                            key={driver}
-                            className="min-w-0 shrink"
-                            size="sm"
-                            variant={active ? accountTone(active, now, includeFableUsage) : "error"}
-                          >
-                            <Mark className="size-3" />
-                            {!active || active.status !== "ready" ? (
-                              <TriangleAlertIcon className="size-3" />
-                            ) : null}
-                            <span className="max-w-[12ch] truncate">
-                              {active?.label || active?.email?.split("@")[0] || "Not ready"}
-                            </span>
-                          </Badge>
-                        );
-                      })}
+                      {activeAccounts.map(
+                        ({ driver, active, includeFableUsage, antigravityQuotaPool }) => {
+                          const Mark = accountDriverIcons[driver];
+                          return (
+                            <Badge
+                              key={driver}
+                              className="min-w-0 shrink"
+                              size="sm"
+                              variant={
+                                active
+                                  ? accountTone(
+                                      active,
+                                      now,
+                                      includeFableUsage,
+                                      antigravityQuotaPool,
+                                    )
+                                  : "error"
+                              }
+                            >
+                              <Mark className="size-3" />
+                              {!active || active.status !== "ready" ? (
+                                <TriangleAlertIcon className="size-3" />
+                              ) : null}
+                              <span className="max-w-[12ch] truncate">
+                                {active?.label || active?.email?.split("@")[0] || gt`Not ready`}
+                              </span>
+                            </Badge>
+                          );
+                        },
+                      )}
                     </span>
                   </SidebarMenuButton>
                 }
               />
               <TooltipPopup side="right">
-                Switch Claude or Codex account{warning.length ? ` · ${warning.join(" · ")}` : ""}
+                {gt`Switch provider account`}
+                {warning.length ? ` · ${warning.join(" · ")}` : ""}
               </TooltipPopup>
             </Tooltip>
           </SidebarMenuItem>

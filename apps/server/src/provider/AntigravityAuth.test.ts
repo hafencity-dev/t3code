@@ -397,6 +397,28 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AntigravityAuth"
     }),
   );
 
+  it.effect("leaves owned chats running when an active account cannot reauthenticate", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness();
+      yield* harness.auth.withProcess(
+        Effect.sync(() => harness.events.push("chat-close")),
+        Effect.void,
+      );
+      yield* harness.auth.controller.start(
+        owner,
+        Effect.fail(
+          new ProviderSetupError({
+            instanceId,
+            operation: "start",
+            detail: "Finish the active turn first.",
+          }),
+        ),
+      );
+      assert.equal((yield* phase(harness.auth, "failed")).message, "Finish the active turn first.");
+      assert.deepEqual(harness.events, []);
+    }),
+  );
+
   it.effect("sign-out closes admission and every process before fresh native logout", () =>
     Effect.gen(function* () {
       const harness = yield* makeHarness();

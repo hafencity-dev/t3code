@@ -585,12 +585,16 @@ const WINDOW_KIND_ORDER: Record<ServerProviderUsageWindow["kind"], number> = {
   other: 3,
 };
 
-function antigravityWindowGroup(window: Pick<ServerProviderUsageWindow, "id" | "label">): {
+function antigravityWindowGroup(window: {
+  readonly id: string;
+  readonly label?: string | undefined;
+}): {
   readonly rank: number;
   readonly key: string;
 } {
-  const separator = window.label.indexOf(" · ");
-  const labelGroup = separator > 0 ? window.label.slice(0, separator).trim().toLowerCase() : null;
+  const label = window.label ?? "";
+  const separator = label.indexOf(" · ");
+  const labelGroup = separator > 0 ? label.slice(0, separator).trim().toLowerCase() : null;
   const idPrefix = window.id.match(/^(.+)-[^-]+$/)?.[1]?.toLowerCase() ?? null;
   const key =
     (labelGroup !== "antigravity" ? labelGroup : null) ?? idPrefix ?? window.id.toLowerCase();
@@ -610,6 +614,12 @@ function antigravityWindowGroup(window: Pick<ServerProviderUsageWindow, "id" | "
     return { rank: 1, key };
   }
   return { rank: 2, key };
+}
+
+// fork: use the same quota groups for account selection as the usage display.
+export function antigravityUsageWindowPool(window: Parameters<typeof antigravityWindowGroup>[0]) {
+  const { rank } = antigravityWindowGroup(window);
+  return rank === 0 ? "gemini" : rank === 1 ? "thirdParty" : undefined;
 }
 
 function compareUsageWindows(

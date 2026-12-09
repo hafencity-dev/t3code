@@ -10,6 +10,7 @@ import {
   type ProviderAccountAutoSwitchEvent,
   type ProviderAccountId,
 } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
 import { HistoryIcon, MonitorIcon, TriangleAlertIcon, UnplugIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -68,6 +69,7 @@ export function AccountSwitcherDialog({
   /** Set when the selected device went offline; only the selector stays usable. */
   offlineDeviceLabel?: string | undefined;
 }) {
+  const gt = useGT();
   const popupRef = useRef<HTMLDivElement>(null);
   const [activityOpen, setActivityOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -116,8 +118,8 @@ export function AccountSwitcherDialog({
         const failure = squashAtomCommandFailure(result);
         toastManager.add({
           type: "error",
-          title: "Couldn't refresh usage",
-          description: failure instanceof Error ? failure.message : "Please try again.",
+          title: gt`Couldn't refresh usage`,
+          description: failure instanceof Error ? failure.message : gt`Please try again.`,
         });
       }
     })().finally(() => {
@@ -132,7 +134,12 @@ export function AccountSwitcherDialog({
     if (!environmentId || autoPending.current) return;
     const includeFableUsage = groups.find((group) => group.driver === "claudeAgent")?.autoSwitch
       .includeFableUsage;
-    const accountId = autoRefreshAccountId(allAccounts, at, includeFableUsage);
+    const accountId = autoRefreshAccountId(
+      allAccounts,
+      at,
+      includeFableUsage,
+      groups.find((group) => group.driver === "antigravity")?.autoSwitch.antigravityQuotaPool,
+    );
     if (!accountId || pendingIds.current.has(accountId)) return;
     autoPending.current = true;
     track(accountId, true);
@@ -218,14 +225,19 @@ export function AccountSwitcherDialog({
   );
   const device = devices.find((candidate) => candidate.id === environmentId);
   const deviceLabel = device?.label ?? offlineDeviceLabel ?? "this device";
+  const availableDrivers = ACCOUNT_DRIVERS.filter(
+    (driver) => driver !== "antigravity" || groups.some((group) => group.driver === driver),
+  );
   const body = offlineDeviceLabel ? (
     <Empty size="compact">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <UnplugIcon />
         </EmptyMedia>
-        <EmptyTitle>{offlineDeviceLabel} is offline</EmptyTitle>
-        <EmptyDescription>Accounts appear again when it reconnects.</EmptyDescription>
+        <EmptyTitle>{gt`${{ offlineDeviceLabel }} is offline`}</EmptyTitle>
+        <EmptyDescription>
+          <T>Accounts appear again when it reconnects.</T>
+        </EmptyDescription>
       </EmptyHeader>
     </Empty>
   ) : !environmentId ? (
@@ -234,29 +246,35 @@ export function AccountSwitcherDialog({
         <EmptyMedia variant="icon">
           <UnplugIcon />
         </EmptyMedia>
-        <EmptyTitle>No device connected</EmptyTitle>
-        <EmptyDescription>Connect to a T3 Code server to manage its accounts.</EmptyDescription>
+        <EmptyTitle>
+          <T>No device connected</T>
+        </EmptyTitle>
+        <EmptyDescription>
+          <T>Connect to a T3 Code server to manage its accounts.</T>
+        </EmptyDescription>
       </EmptyHeader>
     </Empty>
   ) : groups.length === 0 && error ? (
     <Alert variant="error">
       <TriangleAlertIcon />
-      <AlertTitle>Couldn't load accounts</AlertTitle>
+      <AlertTitle>
+        <T>Couldn't load accounts</T>
+      </AlertTitle>
       <AlertDescription>{error}</AlertDescription>
       <AlertAction>
         <Button variant="outline" size="xs" onClick={onRetry}>
-          Try again
+          <T>Try again</T>
         </Button>
       </AlertAction>
     </Alert>
   ) : groups.length === 0 && loading ? (
     <p className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
       <Spinner size="sm" />
-      Loading accounts…
+      <T>Loading accounts…</T>
     </p>
   ) : (
     <div className="grid gap-6">
-      {ACCOUNT_DRIVERS.map((driver) => (
+      {availableDrivers.map((driver) => (
         <ProviderAccountsSection
           key={driver}
           driver={driver}
@@ -276,10 +294,12 @@ export function AccountSwitcherDialog({
   return (
     <DialogPopup ref={popupRef} initialFocus={popupRef} className="sm:max-w-4xl">
       <DialogHeader>
-        <DialogTitle>Accounts</DialogTitle>
+        <DialogTitle>
+          <T>Accounts</T>
+        </DialogTitle>
         <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
           <DialogDescription className="min-w-0 flex-1">
-            Switch which account Claude Code and Codex use. Threads keep their history.
+            <T>Switch the active account on this device. Threads keep their history.</T>
           </DialogDescription>
           {devices.length > 1 ? (
             <div className="w-56 shrink-0 max-sm:min-w-0 max-sm:flex-1">
@@ -293,7 +313,7 @@ export function AccountSwitcherDialog({
                   if (id) onDeviceChange(id);
                 }}
               >
-                <SelectTrigger size="sm" aria-label="Device">
+                <SelectTrigger size="sm" aria-label={gt`Device`}>
                   <MonitorIcon aria-hidden />
                   <SelectValue />
                 </SelectTrigger>
@@ -316,21 +336,22 @@ export function AccountSwitcherDialog({
             onClick={() => setActivityOpen(true)}
           >
             <HistoryIcon />
-            Activity
+            <T>Activity</T>
           </Button>
         </div>
       </DialogHeader>
       <DialogPanel>{body}</DialogPanel>
       <DialogFooter>
         {environmentId || offlineDeviceLabel ? (
-          <p className="mr-auto text-xs text-muted-foreground">
-            Logins are stored on {deviceLabel} and never leave it.
-          </p>
+          <p className="mr-auto text-xs text-muted-foreground">{gt`Logins are stored on ${{ deviceLabel }} and never leave it.`}</p>
         ) : null}
-        <DialogClose render={<Button variant="outline" size="sm" />}>Done</DialogClose>
+        <DialogClose render={<Button variant="outline" size="sm" />}>
+          <T>Done</T>
+        </DialogClose>
       </DialogFooter>
       {activityOpen && environmentId && !offlineDeviceLabel ? (
         <AccountActivityDialog
+          availableDrivers={availableDrivers}
           open
           onOpenChange={setActivityOpen}
           environmentId={environmentId}

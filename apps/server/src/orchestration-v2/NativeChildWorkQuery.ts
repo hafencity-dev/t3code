@@ -7,10 +7,12 @@ import {
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
 import * as ServerConfig from "../config.ts";
+import { antigravityAccountHistoryProfiles } from "../provider/accounts/AntigravityAccountHistory.ts"; // fork: account switcher
 import { readAntigravityChildWork } from "../provider/acp/AntigravityChildWork.ts";
 import { resolveAntigravityInstanceDirectories } from "../provider/antigravityAuthSupport.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
@@ -35,6 +37,7 @@ const make = Effect.gen(function* () {
   const { stateDir } = yield* ServerConfig.ServerConfig;
   const digest = yield* Digest.Digest;
   const path = yield* Path.Path;
+  const fs = yield* FileSystem.FileSystem;
 
   const getNativeChildWork = Effect.fn("NativeChildWorkQuery.getNativeChildWork")(
     function* (input: OrchestrationV2GetNativeChildWorkInput) {
@@ -97,20 +100,31 @@ const make = Effect.gen(function* () {
         stateDir,
         subagent.providerInstanceId,
       ).pipe(Effect.provideService(Digest.Digest, digest), Effect.provideService(Path.Path, path));
-      const children = yield* readAntigravityChildWork({
-        profileDirectory: directories.profile,
-        rootSessionId,
-        nativeTaskId,
-        launch: { title: subagent.title, prompt: subagent.prompt },
-        // Only batches from the same agent session can share its records.
-        siblings: others.flatMap((other) => {
-          const id = other.nativeTaskRef?.nativeId;
-          return id && sessionOf(other.runId) === rootSessionId
-            ? [{ nativeTaskId: id, title: other.title, prompt: other.prompt }]
-            : [];
-        }),
-      });
-      return { children };
+      const readChildren = (profileDirectory: string) =>
+        readAntigravityChildWork({
+          profileDirectory,
+          rootSessionId,
+          nativeTaskId,
+          launch: { title: subagent.title, prompt: subagent.prompt },
+          // Only batches from the same agent session can share its records.
+          siblings: others.flatMap((other) => {
+            const id = other.nativeTaskRef?.nativeId;
+            return id && sessionOf(other.runId) === rootSessionId
+              ? [{ nativeTaskId: id, title: other.title, prompt: other.prompt }]
+              : [];
+          }),
+        });
+      const children = yield* readChildren(directories.profile);
+      if (children.length > 0 || subagent.providerInstanceId !== "antigravity") return { children };
+      const accounts = yield* antigravityAccountHistoryProfiles(stateDir).pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(Path.Path, path),
+      );
+      for (const profile of accounts) {
+        const saved = yield* readChildren(profile);
+        if (saved.length > 0) return { children: saved };
+      }
+      return NO_CHILDREN;
     },
     (effect, input) =>
       effect.pipe(

@@ -55,7 +55,7 @@ export interface ActivityView {
 }
 
 const name = (label: string | undefined): ActivityPart => ({
-  text: label ?? "an account",
+  text: label ?? m(msg`an account`),
   strong: true,
 });
 const text = (value: string): ActivityPart => ({ text: value });
@@ -177,15 +177,29 @@ export function activityView(
       return {
         ...base,
         ...(enabled && values ? { detail: values } : {}),
+        ...(entry.settings?.antigravityQuotaPool
+          ? {
+              detail: [
+                { gemini: "Gemini", thirdParty: "Claude/GPT", all: "Gemini + Claude/GPT" }[
+                  entry.settings.antigravityQuotaPool
+                ],
+                values,
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            }
+          : {}),
         parts: [
           text(
             entry.settings?.enabledChanged
               ? `Auto-switch turned ${enabled ? "on" : "off"}`
-              : entry.settings?.includeFableUsage !== undefined
-                ? entry.settings.includeFableUsage
-                  ? resolve(msg("Fable quota included in auto-switch"))
-                  : resolve(msg("Fable quota excluded from auto-switch"))
-                : "Auto-switch thresholds changed",
+              : entry.settings?.antigravityQuotaPool !== undefined
+                ? resolve(msg("Auto-switch model quota changed"))
+                : entry.settings?.includeFableUsage !== undefined
+                  ? entry.settings.includeFableUsage
+                    ? resolve(msg("Fable quota included in auto-switch"))
+                    : resolve(msg("Fable quota excluded from auto-switch"))
+                  : "Auto-switch thresholds changed",
           ),
         ],
         icon: "settings",
@@ -226,8 +240,8 @@ const startOfDay = (at: number) => {
 /** `Today`, `Yesterday`, then `Mon, 22 Sep` in the viewer's locale (with the year if not this year). */
 export function activityDayLabel(at: number, now: number) {
   const days = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000);
-  if (days === 0) return "Today";
-  if (days === 1) return "Yesterday";
+  if (days === 0) return m(msg`Today`);
+  if (days === 1) return m(msg`Yesterday`);
   const date = new Date(at);
   return date.toLocaleDateString(undefined, {
     weekday: "short",

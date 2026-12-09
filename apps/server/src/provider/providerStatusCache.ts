@@ -59,12 +59,18 @@ export const orderProviderSnapshots = (
       left.instanceId.localeCompare(right.instanceId),
   );
 
+// A Google profile shares its provider instance ID with the other switcher accounts.
+const antigravityProfileKey = (provider: ServerProvider) =>
+  provider.continuation?.groupKey ?? `antigravity:instance:${provider.instanceId}`;
+
 export const isCachedProviderCorrelated = (input: {
   readonly cachedProvider: ServerProvider;
   readonly fallbackProvider: ServerProvider;
 }): boolean =>
   input.cachedProvider.instanceId === input.fallbackProvider.instanceId &&
-  input.cachedProvider.driver === input.fallbackProvider.driver;
+  input.cachedProvider.driver === input.fallbackProvider.driver &&
+  (input.fallbackProvider.driver !== "antigravity" ||
+    antigravityProfileKey(input.cachedProvider) === antigravityProfileKey(input.fallbackProvider));
 
 export const hydrateCachedProvider = (input: {
   readonly cachedProvider: ServerProvider;

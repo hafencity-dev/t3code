@@ -55,7 +55,7 @@ const group = (
           checkedAt: new Date(0).toISOString(),
           windows: [
             {
-              id: "session",
+              id: driver === "antigravity" ? "gemini-5h" : "session",
               label: "5h",
               kind: "session",
               usedPercent: used,
@@ -75,7 +75,7 @@ const group = (
           checkedAt: new Date(candidateCheckedAt).toISOString(),
           windows: [
             {
-              id: "session",
+              id: driver === "antigravity" ? "gemini-5h" : "session",
               label: "5h",
               kind: "session",
               usedPercent: candidateUsed,
@@ -191,7 +191,7 @@ const makeHarness = Effect.fnUntraced(function* (options?: {
                 accounts: snapshot.group.accounts.map((account) => ({ ...account, driver })),
               }),
               config: {
-                enabled: state.claudeEnabled,
+                enabled: driver === "claudeAgent" && state.claudeEnabled,
                 thresholdPercent: 10,
                 weeklyThresholdPercent: 2,
               },
@@ -322,7 +322,7 @@ describe("ProviderAccountAutoSwitch", () => {
         candidateCheckedAt: -31 * 60_000,
       });
       expect((yield* Queue.take(h.events))._tag).toBe("blocked");
-      yield* completed(h.completions, 2);
+      yield* completed(h.completions, 3);
       expect(h.state.probes).toEqual([]);
       expect(h.reactor.getState("codex").wakeAt).toBe(new Date(900_000).toISOString());
       yield* h.reactor.notify("codex");
@@ -370,7 +370,7 @@ describe("ProviderAccountAutoSwitch", () => {
   it.effect("a manual switch to a low account still auto-switches at the threshold", () =>
     Effect.gen(function* () {
       const h = yield* makeHarness({ used: 20, candidateUsed: 95 });
-      yield* completed(h.completions, 2);
+      yield* completed(h.completions, 3);
       expect(h.state.switches).toEqual([]);
       h.state.snapshot = manualSwitch(h.state.snapshot, work);
       yield* h.reactor.clear("codex");
@@ -388,7 +388,7 @@ describe("ProviderAccountAutoSwitch", () => {
   it.effect("shares one idle subscription and stops it when both drivers are disabled", () =>
     Effect.gen(function* () {
       const h = yield* makeHarness({ used: 10, claudeEnabled: true });
-      yield* completed(h.completions, 2);
+      yield* completed(h.completions, 3);
       yield* Deferred.await(h.idleSubscribed);
       expect(h.state.idleSubscriptions).toBe(1);
       expect(h.reactor.needsIdle("codex")).toBe(false);
@@ -411,7 +411,7 @@ describe("ProviderAccountAutoSwitch", () => {
   it.effect("unknown active usage becoming healthy enables proactive rotation", () =>
     Effect.gen(function* () {
       const h = yield* makeHarness({ unknown: true, used: 10 });
-      yield* completed(h.completions, 2);
+      yield* completed(h.completions, 3);
       h.state.snapshot = {
         ...h.state.snapshot,
         group: {
@@ -458,7 +458,7 @@ describe("ProviderAccountAutoSwitch", () => {
     () =>
       Effect.gen(function* () {
         const h = yield* makeHarness({ driver: "claudeAgent", used: 20 });
-        yield* completed(h.completions, 2);
+        yield* completed(h.completions, 3);
         for (const usedPercent of [92, 98]) {
           h.state.snapshot = {
             ...h.state.snapshot,
@@ -510,7 +510,7 @@ describe("ProviderAccountAutoSwitch", () => {
   it.effect("re-reads stale active usage after a minute and switches on the live numbers", () =>
     Effect.gen(function* () {
       const h = yield* makeHarness({ driver: "claudeAgent", used: 99, staleActive: true });
-      yield* completed(h.completions, 2);
+      yield* completed(h.completions, 3);
       expect(h.reactor.getState("claudeAgent").state).toBe("watching");
       expect(h.state.activeRefreshes).toBe(0);
       expect(h.state.switches).toEqual([]);
@@ -530,7 +530,7 @@ describe("ProviderAccountAutoSwitch", () => {
   it.effect("active usage that stays unknown is shown and retried with backoff", () =>
     Effect.gen(function* () {
       const h = yield* makeHarness({ driver: "claudeAgent", used: 50, staleActive: true });
-      yield* completed(h.completions, 2);
+      yield* completed(h.completions, 3);
       yield* TestClock.adjust(60_000);
       const blocked = yield* Queue.take(h.events);
       expect(blocked).toMatchObject({ _tag: "blocked", driver: "claudeAgent" });
@@ -572,7 +572,7 @@ describe("ProviderAccountAutoSwitch", () => {
         fromAccountId: personal,
         toAccountId: work,
       });
-      yield* completed(h.completions, 4);
+      yield* completed(h.completions, 5);
       expect(h.state.busy).toBe(true);
       expect(h.state.switches).toEqual([work]);
       expect(h.state.persisted).toHaveLength(1);
@@ -582,42 +582,44 @@ describe("ProviderAccountAutoSwitch", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("Codex probes mid-turn, dedupes pending, then switches once on idle", () =>
-    Effect.gen(function* () {
-      const h = yield* makeHarness({ busy: true });
-      expect(yield* Queue.take(h.events)).toMatchObject({
-        _tag: "pending",
-        toAccountId: work,
-        runningTurnCount: 2,
-      });
-      yield* completed(h.completions, 3); // two startup reads and the post-probe decision
-      expect(h.state.probes).toEqual([[work]]);
-      expect(h.state.switches).toEqual([]);
-      expect(h.reactor.getState("codex").state).toBe("pending");
-      expect(h.reactor.needsIdle("codex")).toBe(true);
-      yield* h.reactor.notify("codex");
-      yield* completed(h.completions);
-      expect(yield* Queue.size(h.events)).toBe(0);
-      h.state.busy = false;
-      yield* Queue.offer(h.idle, "codex");
-      expect(yield* Queue.take(h.events)).toMatchObject({
-        _tag: "switched",
-        fromAccountId: personal,
-        toAccountId: work,
-      });
-      yield* completed(h.completions, 2);
-      expect(h.state.switches).toEqual([work]);
-      expect(h.state.persisted).toHaveLength(1);
-      expect(h.reactor.needsIdle("codex")).toBe(false);
-      expect(h.reactor.getState("codex").state).toBe("watching");
-      expect(h.state.probes).toEqual([[work]]);
-    }).pipe(Effect.scoped),
+  it.effect.each(["codex", "antigravity"] as const)(
+    "%s probes mid-turn, dedupes pending, then switches once on idle",
+    (driver) =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({ busy: true, driver });
+        expect(yield* Queue.take(h.events)).toMatchObject({
+          _tag: "pending",
+          toAccountId: work,
+          runningTurnCount: 2,
+        });
+        yield* completed(h.completions, 4); // three startup reads and the post-probe decision
+        expect(h.state.probes).toEqual([[work]]);
+        expect(h.state.switches).toEqual([]);
+        expect(h.reactor.getState(driver).state).toBe("pending");
+        expect(h.reactor.needsIdle(driver)).toBe(true);
+        yield* h.reactor.notify(driver);
+        yield* completed(h.completions);
+        expect(yield* Queue.size(h.events)).toBe(0);
+        h.state.busy = false;
+        yield* Queue.offer(h.idle, driver);
+        expect(yield* Queue.take(h.events)).toMatchObject({
+          _tag: "switched",
+          fromAccountId: personal,
+          toAccountId: work,
+        });
+        yield* completed(h.completions, 2);
+        expect(h.state.switches).toEqual([work]);
+        expect(h.state.persisted).toHaveLength(1);
+        expect(h.reactor.needsIdle(driver)).toBe(false);
+        expect(h.reactor.getState(driver).state).toBe("watching");
+        expect(h.state.probes).toEqual([[work]]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("disabled startup does not subscribe or probe; enabling starts evaluation", () =>
     Effect.gen(function* () {
       const h = yield* makeHarness({ enabled: false });
-      yield* completed(h.completions, 2);
+      yield* completed(h.completions, 3);
       expect(h.state.subscriptions).toBe(0);
       expect(h.state.probes).toEqual([]);
       expect(h.reactor.getState("codex")).toEqual({ state: "off" });
@@ -635,7 +637,7 @@ describe("ProviderAccountAutoSwitch", () => {
     Effect.gen(function* () {
       const h = yield* makeHarness({ failRefresh: true });
       expect((yield* Queue.take(h.events))._tag).toBe("blocked");
-      yield* completed(h.completions, 3);
+      yield* completed(h.completions, 4);
       expect(h.state.probes).toEqual([[work]]);
       expect(h.state.switches).toEqual([]);
     }).pipe(Effect.scoped),
@@ -653,7 +655,7 @@ describe("ProviderAccountAutoSwitch", () => {
       );
       yield* Deferred.succeed(h.probeRelease, undefined);
       yield* h.reactor.notify("codex");
-      yield* completed(h.completions, 3);
+      yield* completed(h.completions, 4);
       expect(h.state.switches).toEqual([]);
       expect(h.reactor.getState("codex").pendingTargetAccountId).toBeUndefined();
       expect(h.reactor.getState("codex").state).toBe("watching");
@@ -664,7 +666,7 @@ describe("ProviderAccountAutoSwitch", () => {
     Effect.gen(function* () {
       const h = yield* makeHarness({ used: 100, candidateUsed: 100, reset: 60_000 });
       expect((yield* Queue.take(h.events))._tag).toBe("blocked");
-      yield* completed(h.completions, 2);
+      yield* completed(h.completions, 3);
       expect(h.reactor.getState("codex").wakeAt).toBe(new Date(60_000).toISOString());
       // Active stays exhausted after the candidate resets.
       h.state.snapshot = {
@@ -698,7 +700,7 @@ describe("ProviderAccountAutoSwitch", () => {
     Effect.gen(function* () {
       const h = yield* makeHarness({ used: 100, candidateUsed: 100, reset: 60_000 });
       yield* Queue.take(h.events);
-      yield* completed(h.completions, 2);
+      yield* completed(h.completions, 3);
       h.state.snapshot = {
         ...h.state.snapshot,
         config: { enabled: false, thresholdPercent: 10, weeklyThresholdPercent: 2 },
@@ -716,7 +718,7 @@ describe("ProviderAccountAutoSwitch", () => {
   it.effect("provider pushes only evaluate default-instance threshold crossings", () =>
     Effect.gen(function* () {
       const h = yield* makeHarness({ used: 10 });
-      yield* completed(h.completions, 2);
+      yield* completed(h.completions, 3);
       const provider = decodeProvider({
         instanceId: "codex",
         driver: "codex",
@@ -759,7 +761,7 @@ describe("ProviderAccountAutoSwitch", () => {
       for (let index = 0; index < 100; index++) yield* h.reactor.notify("codex");
       yield* Deferred.succeed(h.probeRelease, undefined);
       expect((yield* Queue.take(h.events))._tag).toBe("pending");
-      yield* completed(h.completions, 4);
+      yield* completed(h.completions, 5);
       expect(h.state.probes).toEqual([[work]]);
       expect(yield* Queue.size(h.events)).toBe(0);
       expect(yield* Queue.size(h.completions)).toBe(0);
@@ -770,7 +772,7 @@ describe("ProviderAccountAutoSwitch", () => {
     Effect.gen(function* () {
       const h = yield* makeHarness({ unmeasured: true });
       expect((yield* Queue.take(h.events))._tag).toBe("blocked");
-      yield* completed(h.completions, 3);
+      yield* completed(h.completions, 4);
       expect(h.state.probes).toEqual([[work]]);
       expect(h.state.switches).toEqual([]);
     }).pipe(Effect.scoped),
@@ -780,7 +782,7 @@ describe("ProviderAccountAutoSwitch", () => {
   it.effect("wakes at the active account's weekly reset and then rebalances", () =>
     Effect.gen(function* () {
       const h = yield* makeHarness({ used: 10 });
-      yield* completed(h.completions, 2);
+      yield* completed(h.completions, 3);
       const weekly = (reset: number, used: number) => ({
         id: "weekly",
         label: "Weekly",
@@ -820,7 +822,7 @@ describe("ProviderAccountAutoSwitch", () => {
   it.effect("a switch failure does not kill the worker", () =>
     Effect.gen(function* () {
       const h = yield* makeHarness({ failSwitch: true });
-      yield* completed(h.completions, 3);
+      yield* completed(h.completions, 4);
       // S10: the reason names the target and the switch error, not a generic check failure.
       expect(h.reactor.getState("codex")).toEqual({
         state: "paused",

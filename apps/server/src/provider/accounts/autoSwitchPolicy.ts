@@ -1,5 +1,6 @@
 // fork: pure, environment-owned account rotation policy.
 import type {
+  AntigravityQuotaPool,
   ProviderAccount,
   ProviderAccountId,
   ServerProviderUsageLimits,
@@ -8,10 +9,14 @@ import type {
 import {
   accountGatingWindows,
   PRIMARY_WEEKLY_WINDOW_ID,
+  hasMeasuredAntigravityQuota,
   hasNoSessionLimit,
+  measuredAntigravityQuotaWindows,
   inactiveUsageStaleness,
   isFableWeeklyWindow,
 } from "@t3tools/shared/fork/accountUsageWindows";
+
+import { antigravityUsageWindowPool } from "@t3tools/shared/usageLimits";
 
 const minute = 60_000;
 const hour = 60 * minute;
@@ -54,6 +59,7 @@ export interface AutoSwitchThresholds {
   /** Percent left on a weekly (or monthly) window; low so weekly quota gets used up. */
   readonly weeklyThresholdPercent: number;
   readonly includeFableUsage?: boolean | undefined;
+  readonly antigravityQuotaPool?: AntigravityQuotaPool | undefined;
 }
 
 /** Thresholds in effect; the endgame lowers the weekly one to the floor and its target margin. */
@@ -66,8 +72,13 @@ const thresholdFor = (kind: ServerProviderUsageWindow["kind"], thresholds: AutoS
 export function atAutoSwitchThreshold(
   windows: ReadonlyArray<Pick<ServerProviderUsageWindow, "id" | "kind" | "usedPercent">>,
   thresholds: AutoSwitchThresholds,
+  driver?: ProviderAccount["driver"],
 ) {
-  return accountGatingWindows(windows, thresholds.includeFableUsage).some(
+  return accountGatingWindows(
+    windows,
+    thresholds.includeFableUsage,
+    driver === "antigravity" ? (thresholds.antigravityQuotaPool ?? "gemini") : undefined,
+  ).some(
     (window) =>
       window.kind !== "other" && 100 - window.usedPercent <= thresholdFor(window.kind, thresholds),
   );
@@ -120,7 +131,15 @@ export type AutoSwitchDecision =
 export function hasMeasuredUsage(
   driver: AutoSwitchAccountView["driver"],
   usage: ServerProviderUsageLimits | undefined,
+  antigravityQuotaPool: AntigravityQuotaPool = "gemini",
 ) {
+  if (driver === "antigravity") {
+    return (
+      usage !== undefined &&
+      !usage.unavailable &&
+      hasMeasuredAntigravityQuota(usage.windows, antigravityQuotaPool)
+    );
+  }
   return (
     usage !== undefined &&
     usage.unavailable === undefined &&
@@ -141,19 +160,40 @@ function summarize(
   now: number,
   thresholds: AutoSwitchThresholds,
   probed: ReadonlySet<ProviderAccountId>,
+  activeUsage?: ServerProviderUsageLimits,
 ) {
   const usable = account.usage?.unavailable?.reason !== "probeFailed";
   const { includeFableUsage } = thresholds;
-  const windows = accountGatingWindows(account.usage?.windows ?? [], includeFableUsage)
+  const quotaPool =
+    account.driver === "antigravity" ? (thresholds.antigravityQuotaPool ?? "gemini") : undefined;
+  const buckets =
+    quotaPool === undefined
+      ? accountGatingWindows(account.usage?.windows ?? [], includeFableUsage)
+      : measuredAntigravityQuotaWindows(account.usage?.windows ?? [], quotaPool);
+  // A fresh quota report for one model or time window cannot confirm headroom for another.
+  const coversActive =
+    quotaPool === undefined ||
+    !activeUsage ||
+    measuredAntigravityQuotaWindows(activeUsage.windows, quotaPool).every((required) =>
+      buckets.some(
+        (bucket) =>
+          bucket.kind === required.kind &&
+          antigravityUsageWindowPool(bucket) === antigravityUsageWindowPool(required),
+      ),
+    );
+  const windows = buckets
     .filter((window) => window.kind !== "other")
     .map((window) => {
       const reset = window.resetsAt === undefined ? undefined : Date.parse(window.resetsAt);
-      const expired = reset !== undefined && reset <= now;
+      const expired =
+        reset !== undefined &&
+        reset <= now &&
+        (quotaPool === undefined || reset > Date.parse(account.usage!.checkedAt));
       return {
         kind: window.kind,
         id: window.id,
         left: expired ? 100 : 100 - window.usedPercent,
-        reset: expired ? undefined : reset,
+        reset: reset !== undefined && reset <= now ? undefined : reset,
       };
     });
   const sessions = windows.filter((window) => window.kind === "session");
@@ -168,14 +208,16 @@ function summarize(
   const blockers = windows.filter((window) => window.left <= thresholdFor(window.kind, thresholds));
   return {
     account,
-    known: hasMeasuredUsage(account.driver, account.usage),
+    known: coversActive && hasMeasuredUsage(account.driver, account.usage, quotaPool),
     fresh:
       usable &&
       (probed.has(account.id) ||
-        !inactiveUsageStaleness(account.usage, now, includeFableUsage).stale),
+        !inactiveUsageStaleness(account.usage, now, includeFableUsage, quotaPool).stale),
     confirmed:
-      usable && (probed.has(account.id) || usageConfirmed(account.usage, now, includeFableUsage)),
+      usable &&
+      (probed.has(account.id) || usageConfirmed(account.usage, now, includeFableUsage, quotaPool)),
     hasSession: sessions.length > 0,
+    hasLongWindow: longs.length > 0,
     noSessionLimit: hasNoSessionLimit(account.usage),
     sessionLeft,
     longLeft,
@@ -216,10 +258,11 @@ export function usageConfirmed(
   usage: Pick<ServerProviderUsageLimits, "checkedAt" | "windows"> | undefined,
   now: number,
   includeFableUsage = false,
+  antigravityQuotaPool?: AntigravityQuotaPool,
 ) {
   return (
     usage !== undefined &&
-    !inactiveUsageStaleness(usage, now, includeFableUsage).stale &&
+    !inactiveUsageStaleness(usage, now, includeFableUsage, antigravityQuotaPool).stale &&
     now - Date.parse(usage.checkedAt) <= AUTO_SWITCH_CONFIRM_MS
   );
 }
@@ -348,7 +391,9 @@ export function nextAutoSwitchTarget(
   const active = input.accounts.find((account) => account.id === activeAccountId);
   const summaries = (rules: AutoSwitchRules) => ({
     current: active === undefined ? undefined : summarize(active, now, rules, new Set()),
-    candidates: candidateAccounts.map((account) => summarize(account, now, rules, new Set())),
+    candidates: candidateAccounts.map((account) =>
+      summarize(account, now, rules, new Set(), active?.usage),
+    ),
   });
   const base = summaries(input.config);
   const endgame = endgameStage(input.config, base.current, base.candidates) === "on";
@@ -394,7 +439,9 @@ export function chooseNextAccount(input: AutoSwitchInput): AutoSwitchDecision {
   );
   const summaries = (rules: AutoSwitchRules) => ({
     current: summarize(active, now, rules, probed),
-    candidates: candidateAccounts.map((account) => summarize(account, now, rules, probed)),
+    candidates: candidateAccounts.map((account) =>
+      summarize(account, now, rules, probed, active.usage),
+    ),
   });
   const base = summaries(input.config);
   const stage = endgameStage(input.config, base.current, base.candidates);
@@ -491,7 +538,9 @@ export function chooseNextAccount(input: AutoSwitchInput): AutoSwitchDecision {
   const targetResets = (target: Summary) =>
     Number.isFinite(target.deadline)
       ? `${target.account.label} resets in ${remainingText(target.deadline - now)}`
-      : `${target.account.label} has ${target.longLeft}% weekly left`;
+      : target.hasLongWindow
+        ? `${target.account.label} has ${target.longLeft}% weekly left`
+        : `${target.account.label} has ${sessionDescription(target)}`;
   const switchSummaries = {
     session: (target: Summary) =>
       `5-hour limit at ${current.sessionLeft}% · ${target.account.label} has ${target.hasSession ? `${target.sessionLeft}% left` : sessionDescription(target)}`,
@@ -646,7 +695,7 @@ export function chooseNextAccount(input: AutoSwitchInput): AutoSwitchDecision {
         ? `Endgame: using ${active.label} down to ${endgameFloorPercent}% before switching (all accounts are low).`
         : skipped !== undefined
           ? `Keeping ${active.label}. ${skipped.account.label} resets sooner but only has ${skipped.longLeft}% weekly left.`
-          : `${active.label} has ${sessionDescription(current)} and ${current.longLeft}% weekly quota left; no switch needed.`,
+          : `${active.label} has ${sessionDescription(current)} and ${current.hasLongWindow ? `${current.longLeft}% weekly quota left` : "no reported weekly quota"}; no switch needed.`,
     Math.min(
       sessionWakeAt,
       weeklyWakeAt,

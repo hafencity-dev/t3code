@@ -3,13 +3,14 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type {
+  AntigravityQuotaPool,
   EnvironmentId,
   ProviderAccountAutoSwitchEvent,
   ProviderAccountGroup,
   ProviderAccountId,
 } from "@t3tools/contracts";
 import { CLAUDE_SESSION_RESERVE_PERCENT } from "@t3tools/shared/fork/accountUsageWindows";
-import { useGT } from "gt-react";
+import { T, useGT } from "gt-react";
 import { useId, useRef, useState } from "react";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Badge } from "../ui/badge";
@@ -99,6 +100,11 @@ export function AutoSwitchBar({
   const labelId = useId();
   const fableId = useId();
   const gt = useGT();
+  const pools = [
+    { value: "gemini", label: gt`Gemini` },
+    { value: "thirdParty", label: gt`Claude/GPT` },
+    { value: "all", label: gt`Both model groups` },
+  ] satisfies { value: AntigravityQuotaPool; label: string }[];
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
   const setAutoSwitch = useAtomCommand(providerAccountsEnvironment.setAutoSwitch, {
@@ -118,8 +124,8 @@ export function AutoSwitchBar({
         const error = squashAtomCommandFailure(result);
         toastManager.add({
           type: "error",
-          title: "Couldn't update auto-switch",
-          description: error instanceof Error ? error.message : "Please try again.",
+          title: gt`Couldn't update auto-switch`,
+          description: error instanceof Error ? error.message : gt`Please try again.`,
         });
       }
     })().finally(() => {
@@ -166,20 +172,44 @@ export function AutoSwitchBar({
           )}
           <Tooltip>
             <TooltipTrigger render={<span id={labelId} className="font-medium" />}>
-              Auto-switch<span className="sr-only"> {provider}</span>
+              <T>Auto-switch</T>
+              <span className="sr-only"> {provider}</span>
             </TooltipTrigger>
             <TooltipPopup>
-              {isClaude
-                ? "Uses accounts with available 5-hour quota first, then accounts with only weekly quota."
-                : "Switches when the active account runs low. Prefers accounts whose weekly limit resets soonest so no quota goes unused."}
-              {group.switchMode === "restart" ? " Never interrupts a running turn." : null}
+              {group.driver === "antigravity"
+                ? gt`Switches when the selected model quota runs low. Google meters Gemini and Claude/GPT separately.`
+                : isClaude
+                  ? gt`Uses accounts with available 5-hour quota first, then accounts with only weekly quota.`
+                  : gt`Switches when the active account runs low. Prefers accounts whose weekly limit resets soonest so no quota goes unused.`}
+              {group.switchMode === "restart" ? gt` Never interrupts a running turn.` : null}
             </TooltipPopup>
           </Tooltip>
         </span>
+        {group.driver === "antigravity" ? (
+          <Select<AntigravityQuotaPool>
+            value={autoSwitch.antigravityQuotaPool ?? "gemini"}
+            items={pools}
+            disabled={saving}
+            onValueChange={(pool) => {
+              if (pool) void update(autoSwitch.enabled, { antigravityQuotaPool: pool });
+            }}
+          >
+            <SelectTrigger size="xs" aria-label={gt`Model quota used for account switching`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectPopup>
+              {pools.map(({ value, label }) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectPopup>
+          </Select>
+        ) : null}
         {autoSwitch.enabled ? (
           <>
             <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-muted-foreground">
-              5-hour at
+              <T>5-hour at</T>
               <ThresholdSelect
                 value={autoSwitch.thresholdPercent}
                 options={
@@ -188,22 +218,24 @@ export function AutoSwitchBar({
                     : SESSION_THRESHOLDS
                 }
                 disabled={saving}
-                label={`${provider} 5-hour auto-switch threshold`}
+                label={gt`${{ provider }} 5-hour auto-switch threshold`}
                 onChange={(thresholdPercent) => void update(true, { thresholdPercent })}
               />
             </span>
             <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-muted-foreground">
               <Tooltip>
-                <TooltipTrigger render={<span />}>Weekly at</TooltipTrigger>
+                <TooltipTrigger render={<span />}>
+                  <T>Weekly at</T>
+                </TooltipTrigger>
                 <TooltipPopup>
-                  Switches before the weekly limit runs out, so no chat stops mid-turn.
+                  <T>Switches before the weekly limit runs out, so no chat stops mid-turn.</T>
                 </TooltipPopup>
               </Tooltip>
               <ThresholdSelect
                 value={autoSwitch.weeklyThresholdPercent}
                 options={WEEKLY_THRESHOLDS}
                 disabled={saving}
-                label={`${provider} weekly auto-switch threshold`}
+                label={gt`${{ provider }} weekly auto-switch threshold`}
                 onChange={(weeklyThresholdPercent) => void update(true, { weeklyThresholdPercent })}
               />
             </span>
@@ -231,8 +263,10 @@ export function AutoSwitchBar({
                   </Badge>
                 </TooltipTrigger>
                 <TooltipPopup>
-                  Every account is low, so each one runs down to 1% of its weekly limit before
-                  switching, soonest weekly reset first.
+                  <T>
+                    Every account is low, so each one runs down to 1% of its weekly limit before
+                    switching, soonest weekly reset first.
+                  </T>
                 </TooltipPopup>
               </Tooltip>
             ) : null}
@@ -253,6 +287,7 @@ export function AutoSwitchBar({
           <span className="shrink-0">
             <SwitchAccountAction
               environmentId={environmentId}
+              driver={group.driver}
               switchMode={group.switchMode}
               accountId={status.target.id}
               label={status.target.label}
@@ -261,15 +296,13 @@ export function AutoSwitchBar({
               disabledReason={autoSwitchNowBlockedReason(group, switchingId, status.target.id)}
               onStart={onSwitchStart}
               onEnd={onSwitchEnd}
-            >
-              Switch now
-            </SwitchAccountAction>
+            >{gt`Switch now`}</SwitchAccountAction>
           </span>
         ) : lastSwitch ? (
           <Tooltip>
-            <TooltipTrigger render={<span className="shrink-0" />}>
-              Last switch {formatAgo(now - Date.parse(lastSwitch.at), true)}
-            </TooltipTrigger>
+            <TooltipTrigger
+              render={<span className="shrink-0" />}
+            >{gt`Last switch ${{ age: formatAgo(now - Date.parse(lastSwitch.at), true) }}`}</TooltipTrigger>
             <TooltipPopup>
               {labelOf(lastSwitch.fromAccountId)} → {labelOf(lastSwitch.toAccountId)},{" "}
               {new Date(lastSwitch.at).toLocaleString(undefined, {

@@ -1,3 +1,4 @@
+import { T, useGT } from "gt-react";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -114,6 +115,7 @@ function RenameInput({
   environmentId: EnvironmentId;
   onDone: (how: RenameEnd) => void;
 }) {
+  const gt = useGT();
   const [name, setName] = useState(account.label);
   const [saving, setSaving] = useState(false);
   // State lags a render; the ref stops a blur during the request from saving twice.
@@ -152,8 +154,8 @@ function RenameInput({
       const error = squashAtomCommandFailure(result);
       toastManager.add({
         type: "error",
-        title: "Couldn't rename account",
-        description: error instanceof Error ? error.message : "Please try again.",
+        title: gt`Couldn't rename account`,
+        description: error instanceof Error ? error.message : gt`Please try again.`,
       });
       // Keep editing so the name can be fixed or the rename cancelled with Escape.
       inputRef.current?.focus();
@@ -169,7 +171,7 @@ function RenameInput({
     >
       <Input
         size="sm"
-        aria-label="Account name"
+        aria-label={gt`Account name`}
         maxLength={40}
         value={name}
         // Read-only, not disabled: a disabled input drops focus mid-save.
@@ -235,7 +237,12 @@ export function AccountRow({
   onSignIn: () => void;
   onRemove: () => void;
 }) {
+  const gt = useGT();
   const message = accountStatusMessage(account, keeperLabel);
+  const antigravityQuotaPool =
+    group.driver === "antigravity"
+      ? (group.autoSwitch.antigravityQuotaPool ?? "gemini")
+      : undefined;
   const unsupported = account.usage?.unavailable?.reason === "unsupported";
   const primary = accountPrimaryAction(account, group, switchState);
   const switchReason = switchBlockedReason(group, switchState);
@@ -246,7 +253,7 @@ export function AccountRow({
       variant="destructive-outline"
       size="xs"
       className="w-full"
-      aria-label={`Remove ${account.label}, same account as ${keeperLabel}`}
+      aria-label={gt`Remove ${{ label: account.label }}, same account as ${{ keeperLabel }}`}
       // aria-disabled keeps the button focusable so its reason stays reachable.
       aria-disabled={removeReason ? true : undefined}
       onClick={() => {
@@ -254,7 +261,7 @@ export function AccountRow({
       }}
     >
       <Trash2Icon />
-      Remove
+      <T>Remove</T>
     </Button>
   );
   const [exclusionBusy, setExclusionBusy] = useState(false);
@@ -274,8 +281,8 @@ export function AccountRow({
         const error = squashAtomCommandFailure(result);
         toastManager.add({
           type: "error",
-          title: excluded ? "Couldn't exclude account" : "Couldn't include account",
-          description: error instanceof Error ? error.message : "Please try again.",
+          title: excluded ? gt`Couldn't exclude account` : gt`Couldn't include account`,
+          description: error instanceof Error ? error.message : gt`Please try again.`,
         });
       }
     })().finally(() => {
@@ -300,7 +307,9 @@ export function AccountRow({
         {account.active ? (
           <>
             <span aria-hidden className="size-2 rounded-full bg-primary" />
-            <span className="sr-only">Active</span>
+            <span className="sr-only">
+              <T>Active</T>
+            </span>
           </>
         ) : null}
       </span>
@@ -322,7 +331,7 @@ export function AccountRow({
               {account.autoSwitchExcluded ? (
                 <Tooltip>
                   <TooltipTrigger render={<Badge variant="outline" size="sm" />}>
-                    Manual only
+                    <T>Manual only</T>
                   </TooltipTrigger>
                   <TooltipPopup>{AUTO_SWITCH_EXCLUDED_HELP}</TooltipPopup>
                 </Tooltip>
@@ -330,7 +339,7 @@ export function AccountRow({
               {best ? (
                 <Tooltip>
                   <TooltipTrigger render={<Badge variant="success" size="sm" />}>
-                    Best option
+                    <T>Best option</T>
                   </TooltipTrigger>
                   <TooltipPopup>{nextAccountReason(account, group, now)}</TooltipPopup>
                 </Tooltip>
@@ -351,17 +360,19 @@ export function AccountRow({
                 "@max-[44rem]/accounts:col-span-2 @max-[44rem]/accounts:col-start-2 @max-[44rem]/accounts:row-start-2",
               )}
             >
-              This login doesn't report usage limits.
+              {account.usage?.unavailable?.message ?? gt`This login doesn't report usage limits.`}
             </p>
           ) : (
             <div className={NARROW_USAGE}>
               <AccountUsageCell
+                antigravityQuotaPool={antigravityQuotaPool}
                 kind="session"
                 usage={account.usage}
                 now={now}
                 checking={resetChecking}
               />
               <AccountUsageCell
+                antigravityQuotaPool={antigravityQuotaPool}
                 kind="weekly"
                 includeFableUsage={group.autoSwitch.includeFableUsage}
                 usage={account.usage}
@@ -386,6 +397,7 @@ export function AccountRow({
           {primary.kind === "switch" || primary.kind === "switching" ? (
             <SwitchAccountAction
               environmentId={environmentId}
+              driver={group.driver}
               switchMode={group.switchMode}
               accountId={account.id}
               label={account.label}
@@ -398,6 +410,7 @@ export function AccountRow({
           ) : primary.kind === "switchToKeeper" ? (
             <SwitchAccountAction
               environmentId={environmentId}
+              driver={group.driver}
               switchMode={group.switchMode}
               accountId={primary.keeper.id}
               label={primary.keeper.label}
@@ -406,7 +419,7 @@ export function AccountRow({
               onStart={onSwitchStart}
               onEnd={onSwitchEnd}
             >
-              {`Switch to ${primary.keeper.label}`}
+              {gt`Switch to ${{ label: primary.keeper.label }}`}
             </SwitchAccountAction>
           ) : primary.kind === "remove" ? (
             removeReason ? (
@@ -419,12 +432,12 @@ export function AccountRow({
             )
           ) : primary.kind === "signIn" ? (
             <Button variant="outline" size="xs" className="w-full" onClick={onSignIn}>
-              Sign in
+              <T>Sign in</T>
             </Button>
           ) : (
             <Badge variant="success" size="control" className="w-full">
               <CheckIcon />
-              Active
+              <T>Active</T>
             </Badge>
           )}
         </div>
@@ -432,7 +445,9 @@ export function AccountRow({
           account={account}
           triggerRef={menuTriggerRef}
           removeBlockedReason={removeReason}
-          editBlockedReason={switchState === "self" ? "Wait for the switch to finish." : undefined}
+          editBlockedReason={
+            switchState === "self" ? gt`Wait for the switch to finish.` : undefined
+          }
           exclusionBusy={exclusionBusy}
           onRename={onRenameStart}
           onSignIn={onSignIn}

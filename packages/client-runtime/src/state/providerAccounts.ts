@@ -11,7 +11,7 @@ import { Atom, AtomRegistry } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
-import { runStream, subscribe } from "../rpc/client.ts";
+import { request, requestGuarded, runStream, subscribe } from "../rpc/client.ts";
 import {
   createEnvironmentRpcCommand,
   createEnvironmentRpcQueryAtomFamily,
@@ -32,6 +32,8 @@ export function createProviderAccountsEnvironmentAtoms<R, E>(
   const list = createEnvironmentRpcQueryAtomFamily(runtime, {
     label: "environment-data:provider-accounts:list",
     tag: WS_METHODS.providerAccountsList,
+    execute: (input) =>
+      request(WS_METHODS.providerAccountsList, { ...input, includeAntigravity: true }),
   });
 
   const invalidate = (environmentId: EnvironmentId, registry: AtomRegistry.AtomRegistry) =>
@@ -48,6 +50,8 @@ export function createProviderAccountsEnvironmentAtoms<R, E>(
   const activity = createEnvironmentRpcQueryAtomFamily(runtime, {
     label: "environment-data:provider-accounts:activity",
     tag: WS_METHODS.providerAccountsActivity,
+    execute: (input) =>
+      request(WS_METHODS.providerAccountsActivity, { ...input, includeAntigravity: true }),
     idleTtlMs: 0,
     refreshTrigger: ({ environmentId, input }) =>
       input.before === undefined ? activityGeneration(environmentId) : undefined,
@@ -116,7 +120,10 @@ export function createProviderAccountsEnvironmentAtoms<R, E>(
       label: "environment-data:provider-accounts:auto-switch-events",
       idleTtlMs: 0,
       subscribe: (input: ProviderAccountsAutoSwitchEventsInput) =>
-        subscribe(WS_METHODS.providerAccountsAutoSwitchEvents, input).pipe(
+        subscribe(WS_METHODS.providerAccountsAutoSwitchEvents, {
+          ...input,
+          includeAntigravity: true,
+        }).pipe(
           Stream.tap((event) =>
             Effect.gen(function* () {
               const supervisor = yield* EnvironmentSupervisor;
@@ -133,11 +140,21 @@ export function createProviderAccountsEnvironmentAtoms<R, E>(
     setAutoSwitch: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider-accounts:set-auto-switch",
       tag: WS_METHODS.providerAccountsSetAutoSwitch,
+      execute: (input) =>
+        requestGuarded(WS_METHODS.providerAccountsSetAutoSwitch, {
+          ...input,
+          includeAntigravity: true,
+        }),
       onSettled,
     }),
     setWindowPrimer: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider-accounts:set-window-primer",
       tag: WS_METHODS.providerAccountsSetWindowPrimer,
+      execute: (input) =>
+        requestGuarded(WS_METHODS.providerAccountsSetWindowPrimer, {
+          ...input,
+          includeAntigravity: true,
+        }),
       onSettled,
     }),
     loginEvents: (target: {
@@ -147,6 +164,11 @@ export function createProviderAccountsEnvironmentAtoms<R, E>(
     refreshUsage: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider-accounts:refresh-usage",
       tag: WS_METHODS.providerAccountsRefreshUsage,
+      execute: (input) =>
+        requestGuarded(WS_METHODS.providerAccountsRefreshUsage, {
+          ...input,
+          includeAntigravity: true,
+        }),
       onSettled,
     }),
     submitLoginCode: createEnvironmentRpcCommand(runtime, {
@@ -162,21 +184,32 @@ export function createProviderAccountsEnvironmentAtoms<R, E>(
     switchAccount: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider-accounts:switch",
       tag: WS_METHODS.providerAccountsSwitch,
+      execute: (input) =>
+        requestGuarded(WS_METHODS.providerAccountsSwitch, { ...input, includeAntigravity: true }),
       onSettled,
     }),
     rename: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider-accounts:rename",
       tag: WS_METHODS.providerAccountsRename,
+      execute: (input) =>
+        requestGuarded(WS_METHODS.providerAccountsRename, { ...input, includeAntigravity: true }),
       onSettled,
     }),
     setAutoSwitchExcluded: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider-accounts:set-auto-switch-excluded",
       tag: WS_METHODS.providerAccountsSetAutoSwitchExcluded,
+      execute: (input) =>
+        requestGuarded(WS_METHODS.providerAccountsSetAutoSwitchExcluded, {
+          ...input,
+          includeAntigravity: true,
+        }),
       onSettled,
     }),
     remove: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:provider-accounts:remove",
       tag: WS_METHODS.providerAccountsRemove,
+      execute: (input) =>
+        requestGuarded(WS_METHODS.providerAccountsRemove, { ...input, includeAntigravity: true }),
       onSettled,
     }),
   };

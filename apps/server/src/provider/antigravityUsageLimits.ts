@@ -37,6 +37,12 @@ const UPDATE_MESSAGE = `Update Antigravity to ${ANTIGRAVITY_USAGE_MIN_VERSION} o
 const SIGN_IN_MESSAGE = "Sign in with Google to see Antigravity limits.";
 const FAILED_MESSAGE = "Could not read Antigravity limits. Refresh provider status to retry.";
 
+// fork: surface throttle failures to the shared probe budget without returning CLI output.
+const probeFailureMessage = (output: string) =>
+  /\b429\b|rate[ _-]?limit|too many requests|RESOURCE_EXHAUSTED/i.test(output)
+    ? "Antigravity usage is rate limited."
+    : FAILED_MESSAGE;
+
 const UsageBucket = Schema.Struct({
   id: Schema.String,
   name: Schema.optional(Schema.String),
@@ -79,7 +85,7 @@ function antigravityUsageOutputToLimits(
     return makeUnavailableUsageLimits({
       checkedAt,
       reason: "probeFailed",
-      message: FAILED_MESSAGE,
+      message: probeFailureMessage(stdout),
     });
   }
   const windows: ServerProviderUsageWindow[] = [];
@@ -210,7 +216,11 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       exitCode: Number(exitCode),
     }).pipe(
       Effect.as(
-        makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed", message: FAILED_MESSAGE }),
+        makeUnavailableUsageLimits({
+          checkedAt,
+          reason: "probeFailed",
+          message: probeFailureMessage(stderr.text || stdout.text),
+        }),
       ),
     );
   });

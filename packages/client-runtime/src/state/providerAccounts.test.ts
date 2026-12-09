@@ -7,6 +7,7 @@ import {
   WS_METHODS,
   type ProviderAccountAutoSwitchEvent,
   type ProviderAccountLoginEvent,
+  type ProviderAccountsListInput,
 } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -67,8 +68,9 @@ it.effect(
         let lists = 0;
         let submits = 0;
         const client = {
-          [WS_METHODS.providerAccountsList]: () =>
+          [WS_METHODS.providerAccountsList]: (input: ProviderAccountsListInput) =>
             Effect.sync(() => {
+              expect(input.includeAntigravity).toBe(true);
               lists++;
               return { groups: [] };
             }),

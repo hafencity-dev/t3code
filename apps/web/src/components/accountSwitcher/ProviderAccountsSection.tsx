@@ -6,10 +6,11 @@ import type {
   ProviderAccountGroup,
   ProviderAccountId,
 } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
 import { PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "../../lib/utils";
-import { ClaudeAI, OpenAI } from "../Icons";
+import { accountDriverIcons } from "./accountDriverIcons";
 import { SettingsGroup } from "../settings/SettingsGroup";
 import { Alert, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
@@ -31,11 +32,6 @@ import {
   usageResetCheckWillRun,
 } from "./accounts.logic";
 import { RemoveAccountDialog } from "./RemoveAccountDialog";
-
-const SWITCH_NOTES = {
-  hot: "Switches instantly. Running sessions keep going.",
-  restart: "Switching restarts Codex. Running turns stop only after you confirm.",
-} as const;
 
 /** One provider: header, warning, and a card with the column header, rows and auto-switch. */
 export function ProviderAccountsSection({
@@ -63,7 +59,12 @@ export function ProviderAccountsSection({
   autoEvent?: ProviderAccountAutoSwitchEvent | undefined;
 }) {
   const provider = ACCOUNT_DRIVER_LABELS[driver];
-  const Mark = driver === "claudeAgent" ? ClaudeAI : OpenAI;
+  const Mark = accountDriverIcons[driver];
+  const gt = useGT();
+  const switchNote =
+    group?.switchMode === "hot"
+      ? "Switches instantly. Running sessions keep going."
+      : gt`Switching restarts ${{ provider }}. Running turns stop only after you confirm.`;
   const headingId = useId();
   const [renamingId, setRenamingId] = useState<ProviderAccountId | null>(null);
   const [switchingId, setSwitchingId] = useState<ProviderAccountId | null>(null);
@@ -104,15 +105,15 @@ export function ProviderAccountsSection({
           <TooltipTrigger
             render={<span className="min-w-0 truncate text-xs text-muted-foreground" />}
           >
-            {SWITCH_NOTES[group.switchMode]}
+            {switchNote}
           </TooltipTrigger>
-          <TooltipPopup>{SWITCH_NOTES[group.switchMode]}</TooltipPopup>
+          <TooltipPopup>{switchNote}</TooltipPopup>
         </Tooltip>
       ) : null}
       <span className="ml-auto shrink-0">
         <Button ref={addButtonRef} variant="outline" size="xs" disabled={!group} onClick={openAdd}>
           <PlusIcon />
-          Add account
+          <T>Add account</T>
         </Button>
       </span>
     </div>
@@ -128,18 +129,16 @@ export function ProviderAccountsSection({
       ) : null}
       <SettingsGroup variant="grouped" divided>
         {!group ? (
-          <p className="px-3 py-2.5 text-sm text-muted-foreground">
-            {provider} isn't available on this device.
-          </p>
+          <p className="px-3 py-2.5 text-sm text-muted-foreground">{gt`${{ provider }} isn't available on this device.`}</p>
         ) : accounts.length === 0 ? (
           <Empty size="compact">
             <EmptyHeader>
-              <EmptyTitle>No {provider} login yet</EmptyTitle>
-              <EmptyDescription>Add an account to use {provider} here.</EmptyDescription>
+              <EmptyTitle>{gt`No ${{ provider }} login yet`}</EmptyTitle>
+              <EmptyDescription>{gt`Add an account to use ${{ provider }} here.`}</EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
               <Button size="sm" onClick={openAdd}>
-                Add account
+                <T>Add account</T>
               </Button>
             </EmptyContent>
           </Empty>
@@ -153,10 +152,18 @@ export function ProviderAccountsSection({
               )}
             >
               <span />
-              <span>Account</span>
-              <span>5-hour limit</span>
-              <span>Weekly limit</span>
-              <span>Checked</span>
+              <span>
+                <T>Account</T>
+              </span>
+              <span>
+                <T>5-hour limit</T>
+              </span>
+              <span>
+                <T>Weekly limit</T>
+              </span>
+              <span>
+                <T>Checked</T>
+              </span>
               <span />
             </div>
             <ul className="divide-y divide-border/50">
@@ -182,6 +189,7 @@ export function ProviderAccountsSection({
                       now,
                       resetChecksAttempted,
                       group.autoSwitch.includeFableUsage,
+                      group.autoSwitch.antigravityQuotaPool,
                     )
                   }
                   switchState={accountSwitchState(switchingId, account.id)}
@@ -205,9 +213,9 @@ export function ProviderAccountsSection({
                 <li className={cn(ACCOUNT_ROW_GRID, "text-xs text-muted-foreground")}>
                   <span />
                   <span className="col-span-5 flex min-w-0 flex-wrap items-center gap-x-2 @max-[44rem]/accounts:col-span-2">
-                    Add another account to switch when this one runs low.
+                    <T>Add another account to switch when this one runs low.</T>
                     <Button variant="link" size="xs" onClick={openAdd}>
-                      Add account
+                      <T>Add account</T>
                     </Button>
                   </span>
                 </li>

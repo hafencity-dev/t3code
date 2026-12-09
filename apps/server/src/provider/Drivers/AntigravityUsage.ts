@@ -20,6 +20,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
+import { antigravityAccountHistoryProfiles } from "../accounts/AntigravityAccountHistory.ts"; // fork: account switcher
 import { resolveAntigravityInstanceDirectories } from "../antigravityAuthSupport.ts";
 import {
   ANTIGRAVITY_CACHE_FILE_NAME,
@@ -221,6 +222,13 @@ const make = Effect.gen(function* () {
     for (const instance of instances) roots.push(...(yield* dataRoots(instance.environment)));
     for (const { instanceId } of instances) {
       roots.push(path.join(yield* profileDirectory(instanceId), "antigravity-acp"));
+    }
+    if (instances.some(({ instanceId }) => instanceId === "antigravity")) {
+      const accounts = yield* antigravityAccountHistoryProfiles(host.paths.stateDir).pipe(
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+      );
+      for (const profile of accounts) roots.push(path.join(profile, "antigravity-acp"));
     }
     const unreadProfiles = new Set<string>();
     for (const instanceId of unreadInstanceIds)

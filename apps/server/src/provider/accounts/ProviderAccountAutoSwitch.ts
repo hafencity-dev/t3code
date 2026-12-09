@@ -13,7 +13,12 @@ import type {
 import { Clock, DateTime, Effect, Fiber, Queue, Stream } from "effect";
 
 import type { ProviderAccountAutoSwitch as PersistedConfig } from "./ProviderAccountRegistry.ts";
-import { atAutoSwitchThreshold, chooseNextAccount, hasMeasuredUsage } from "./autoSwitchPolicy.ts";
+import {
+  type AutoSwitchThresholds,
+  atAutoSwitchThreshold,
+  chooseNextAccount,
+  hasMeasuredUsage,
+} from "./autoSwitchPolicy.ts";
 
 export interface ProviderAccountAutoSwitchRead {
   readonly config: PersistedConfig;
@@ -73,7 +78,7 @@ export interface ProviderAccountAutoSwitchActivity {
   readonly error?: string;
 }
 
-const drivers = ["claudeAgent", "codex"] as const;
+const drivers = ["claudeAgent", "codex", "antigravity"] as const;
 const iso = (at: number) => DateTime.formatIso(DateTime.makeUnsafe(at));
 const minute = 60_000;
 /** A switch's own snapshot refresh lands within seconds; after this the reactor re-reads it. */
@@ -95,7 +100,7 @@ export const makeProviderAccountAutoSwitch = Effect.fn("makeProviderAccountAutoS
       queue: yield* Queue.sliding<void>(1),
       generation: 0,
       enabled: false,
-      thresholds: { thresholdPercent: 10, weeklyThresholdPercent: 2 },
+      thresholds: { thresholdPercent: 10, weeklyThresholdPercent: 2 } as AutoSwitchThresholds,
       needsIdle: false,
       usageKnown: false,
       recent: [] as number[],
@@ -109,7 +114,11 @@ export const makeProviderAccountAutoSwitch = Effect.fn("makeProviderAccountAutoS
       liveWarned: false,
     };
   });
-  const runtimes = { claudeAgent: yield* makeRuntime(), codex: yield* makeRuntime() };
+  const runtimes = {
+    claudeAgent: yield* makeRuntime(),
+    codex: yield* makeRuntime(),
+    antigravity: yield* makeRuntime(),
+  };
   let idleSubscription: Fiber.Fiber<void> | undefined;
   const needsIdle = (driver: ProviderAccountDriver) =>
     runtimes[driver].enabled && runtimes[driver].needsIdle;
@@ -156,12 +165,17 @@ export const makeProviderAccountAutoSwitch = Effect.fn("makeProviderAccountAutoS
         Effect.gen(function* () {
           const provider = providers.find((item) => item.instanceId === instanceId);
           if (!provider || !runtime.enabled) return;
-          const known = hasMeasuredUsage(driver, provider.usageLimits);
+          const known = hasMeasuredUsage(
+            driver,
+            provider.usageLimits,
+            runtime.thresholds.antigravityQuotaPool,
+          );
           const becameKnown = !runtime.usageKnown && known;
           runtime.usageKnown = known;
           const low = atAutoSwitchThreshold(
             provider.usageLimits?.windows ?? [],
             runtime.thresholds,
+            driver,
           );
           const key = `${provider.usageLimits?.checkedAt ?? ""}:${provider.auth.status}:${provider.auth.email ?? ""}:${provider.status}:${known}:${low}`;
           if (key === lastProviderKey && !becameKnown) return;
@@ -217,7 +231,7 @@ export const makeProviderAccountAutoSwitch = Effect.fn("makeProviderAccountAutoS
             return;
           }
           const active = group.accounts.find((account) => account.id === group.activeAccountId);
-          runtime.usageKnown = hasMeasuredUsage(driver, active?.usage);
+          runtime.usageKnown = hasMeasuredUsage(driver, active?.usage, config.antigravityQuotaPool);
           yield* subscribe(driver, group.instanceId);
           if (!active) {
             runtime.state = { state: "watching", message: "Waiting for an active account." };
@@ -258,7 +272,9 @@ export const makeProviderAccountAutoSwitch = Effect.fn("makeProviderAccountAutoS
             ...(probeBlocked ? { probeBlocked } : {}),
             ...(probeWakeAt ? { probeWakeAt } : {}),
             recentAutoSwitchAts: runtime.recent,
-            providerLabel: driver === "claudeAgent" ? "Claude" : "Codex",
+            providerLabel: { claudeAgent: "Claude", codex: "Codex", antigravity: "Antigravity" }[
+              driver
+            ],
             ...(config.lastSwitch ? { lastSwitchAt: Date.parse(config.lastSwitch.at) } : {}),
             ...(config.lastManualSwitchAt
               ? { lastManualSwitchAt: Date.parse(config.lastManualSwitchAt) }
@@ -268,7 +284,7 @@ export const makeProviderAccountAutoSwitch = Effect.fn("makeProviderAccountAutoS
             group.switchMode === "restart" &&
             (active.status === "signedOut" ||
               active.status === "error" ||
-              atAutoSwitchThreshold(active.usage?.windows ?? [], config));
+              atAutoSwitchThreshold(active.usage?.windows ?? [], config, driver));
           if (decision.kind === "probe") return decision;
           if (decision.kind === "stay") {
             const since = runtime.liveMissingSince;

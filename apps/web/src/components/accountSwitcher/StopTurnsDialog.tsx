@@ -1,3 +1,5 @@
+import { T, useGT } from "gt-react";
+import type { ProviderAccountDriver } from "@t3tools/contracts";
 import {
   AlertDialog,
   AlertDialogDescription,
@@ -12,19 +14,22 @@ import { stopTurnsCopy } from "./accounts.logic";
 
 /** Codex restarts to switch; running turns stop only after this confirmation. */
 export function StopTurnsDialog({
+  driver,
   label,
   runningTurnCount,
   switching,
   onConfirm,
   onCancel,
 }: {
+  driver: ProviderAccountDriver;
   label: string;
   runningTurnCount: number;
   switching: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const copy = stopTurnsCopy(label, runningTurnCount);
+  const gt = useGT();
+  const copy = stopTurnsCopy(label, runningTurnCount, driver);
   return (
     <AlertDialog
       open
@@ -39,11 +44,11 @@ export function StopTurnsDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <Button variant="outline" disabled={switching} onClick={onCancel}>
-            Cancel
+            <T>Cancel</T>
           </Button>
           <Button variant="destructive" disabled={switching} onClick={onConfirm}>
             {switching ? <Spinner /> : null}
-            {switching ? "Switching…" : "Stop and switch"}
+            {switching ? gt`Switching…` : gt`Stop and switch`}
           </Button>
         </AlertDialogFooter>
       </AlertDialogPopup>

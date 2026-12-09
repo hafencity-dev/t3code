@@ -1,4 +1,5 @@
 import {
+  AntigravitySettings,
   ClaudeSettings,
   CodexSettings,
   defaultInstanceIdForDriver,
@@ -18,6 +19,7 @@ import type { ProviderInstanceRegistry } from "../ProviderInstanceRegistry.ts";
 
 const decodeConfigRecord = Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Unknown));
 const decodeCodexSettings = Schema.decodeUnknownSync(CodexSettings);
+const decodeAntigravitySettings = Schema.decodeUnknownSync(AntigravitySettings);
 const decodeClaudeSettings = Schema.decodeUnknownSync(ClaudeSettings);
 
 function effectiveConfig(settings: ServerSettings, driver: ProviderAccountDriver) {
@@ -44,8 +46,12 @@ export function resolveProviderAccountConfig(
 ): Effect.Effect<ClaudeSettings, ProviderAccountError>;
 export function resolveProviderAccountConfig(
   settings: ServerSettings,
+  driver: "antigravity",
+): Effect.Effect<AntigravitySettings, ProviderAccountError>;
+export function resolveProviderAccountConfig(
+  settings: ServerSettings,
   driver: ProviderAccountDriver,
-): Effect.Effect<CodexSettings | ClaudeSettings, ProviderAccountError>;
+): Effect.Effect<CodexSettings | ClaudeSettings | AntigravitySettings, ProviderAccountError>;
 export function resolveProviderAccountConfig(
   settings: ServerSettings,
   driver: ProviderAccountDriver,
@@ -53,6 +59,7 @@ export function resolveProviderAccountConfig(
   return Effect.try({
     try: () => {
       const config = effectiveConfig(settings, driver);
+      if (driver === "antigravity") return decodeAntigravitySettings(config);
       return driver === "codex" ? decodeCodexSettings(config) : decodeClaudeSettings(config);
     },
     catch: (error) => new ProviderAccountError({ message: String(error) }),
@@ -76,7 +83,9 @@ export function makeProviderAccountSwitchPatch(
   const change =
     target.driver === "codex"
       ? { shadowHomePath: target.directMode ? "" : target.homePath }
-      : { homePath: target.homePath };
+      : target.driver === "antigravity"
+        ? { accountHomePath: target.directMode ? "" : target.homePath }
+        : { homePath: target.homePath };
   const config = decodeConfigRecord(effectiveConfig(settings, target.driver));
   return {
     providerInstances: {

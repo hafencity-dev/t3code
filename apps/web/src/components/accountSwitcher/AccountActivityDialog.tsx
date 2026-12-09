@@ -1,4 +1,8 @@
-import type { EnvironmentId, ProviderAccountActivityEntry } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  ProviderAccountActivityEntry,
+  ProviderAccountDriver,
+} from "@t3tools/contracts";
 import {
   ArrowLeftIcon,
   ArrowLeftRightIcon,
@@ -18,11 +22,11 @@ import {
   ZapIcon,
   type LucideIcon,
 } from "lucide-react";
-import { useMessages } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useRef, useState } from "react";
 import { cn } from "../../lib/utils";
 import { useEnvironmentQuery } from "../../state/query";
-import { ClaudeAI, OpenAI } from "../Icons";
+import { accountDriverIcons } from "./accountDriverIcons";
 import { SettingsGroup } from "../settings/SettingsGroup";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Badge } from "../ui/badge";
@@ -85,17 +89,12 @@ const TONES = {
   warning: "text-warning-foreground",
   error: "text-destructive-foreground",
 } as const;
-const FILTERS: readonly { value: ActivityFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "claudeAgent", label: ACCOUNT_DRIVER_LABELS.claudeAgent },
-  { value: "codex", label: ACCOUNT_DRIVER_LABELS.codex },
-];
 
 function ActivityRow({ entry, now }: { entry: ProviderAccountActivityEntry; now: number }) {
   const messages = useMessages();
   const view = activityView(entry, messages);
   const Icon = ICONS[view.icon];
-  const Mark = entry.driver === "claudeAgent" ? ClaudeAI : OpenAI;
+  const Mark = accountDriverIcons[entry.driver];
   const clock = activityClock(entry.at);
   const detailTooltip = [view.detail, view.tooltip].filter(Boolean).join(" · ");
   return (
@@ -151,7 +150,7 @@ function ActivityRow({ entry, now }: { entry: ProviderAccountActivityEntry; now:
       </div>
       {view.auto ? (
         <Badge variant="outline" size="sm" className="@max-[36rem]/activity:self-start" aria-hidden>
-          Auto
+          <T>Auto</T>
         </Badge>
       ) : (
         <span />
@@ -192,19 +191,28 @@ function ActivitySkeleton() {
  * the accounts; the list is fetched only while this is open and refreshes on new entries.
  */
 export function AccountActivityDialog({
+  availableDrivers,
   open,
   onOpenChange,
   environmentId,
   deviceLabel,
   now,
 }: {
+  availableDrivers: readonly ProviderAccountDriver[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   environmentId: EnvironmentId;
   deviceLabel: string;
   now: number;
 }) {
-  const [filter, setFilter] = useState<ActivityFilter>("all");
+  const gt = useGT();
+  const filters: readonly { value: ActivityFilter; label: string }[] = [
+    { value: "all", label: gt`All` },
+    ...availableDrivers.map((value) => ({ value, label: ACCOUNT_DRIVER_LABELS[value] })),
+  ];
+  const [selectedFilter, setFilter] = useState<ActivityFilter>("all");
+  const filter =
+    selectedFilter !== "all" && availableDrivers.includes(selectedFilter) ? selectedFilter : "all";
   const [pages, setPages] = useState(1);
   const filterRef = useRef<HTMLButtonElement>(null);
   const page = (count: number) =>
@@ -225,11 +233,13 @@ export function AccountActivityDialog({
     data === null && query.error ? (
       <Alert variant="error">
         <TriangleAlertIcon />
-        <AlertTitle>Couldn't load activity</AlertTitle>
+        <AlertTitle>
+          <T>Couldn't load activity</T>
+        </AlertTitle>
         <AlertDescription>{query.error}</AlertDescription>
         <AlertAction>
           <Button variant="outline" size="xs" onClick={query.refresh}>
-            Retry
+            <T>Retry</T>
           </Button>
         </AlertAction>
       </Alert>
@@ -241,9 +251,11 @@ export function AccountActivityDialog({
           <EmptyMedia variant="icon">
             <HistoryIcon />
           </EmptyMedia>
-          <EmptyTitle>No {providerName ? `${providerName} ` : ""}activity yet</EmptyTitle>
+          <EmptyTitle>
+            {providerName ? gt`No ${{ providerName }} activity yet` : gt`No activity yet`}
+          </EmptyTitle>
           <EmptyDescription>
-            Switches, window starts and sign-ins will show up here.
+            <T>Switches, window starts and sign-ins will show up here.</T>
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -255,7 +267,10 @@ export function AccountActivityDialog({
               {day.label}
             </h3>
             <SettingsGroup variant="grouped" divided>
-              <ul aria-label={`Activity on ${day.label}`} className="divide-y divide-border/50">
+              <ul
+                aria-label={gt`Activity on ${{ label: day.label }}`}
+                className="divide-y divide-border/50"
+              >
                 {day.entries.map((entry) => (
                   <ActivityRow key={entry.id} entry={entry} now={now} />
                 ))}
@@ -272,7 +287,7 @@ export function AccountActivityDialog({
             onClick={() => setPages((current) => current + 1)}
           >
             {loadingMore ? <Spinner size="sm" /> : null}
-            {loadingMore ? "Loading…" : "Load more"}
+            {loadingMore ? gt`Loading…` : gt`Load more`}
           </Button>
         ) : (
           <p className="py-1 text-center text-xs text-muted-foreground">{ACTIVITY_END_TEXT}</p>
@@ -283,24 +298,25 @@ export function AccountActivityDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogPopup initialFocus={filterRef} className="sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>Activity</DialogTitle>
+          <DialogTitle>
+            <T>Activity</T>
+          </DialogTitle>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <DialogDescription className="min-w-0 flex-1">
-              What the account switcher did on {deviceLabel}.
-            </DialogDescription>
+            <DialogDescription className="min-w-0 flex-1">{gt`What the account switcher did on ${{ deviceLabel }}.`}</DialogDescription>
             <ToggleGroup
-              aria-label="Show activity for"
+              aria-label={gt`Show activity for`}
               className="max-sm:w-full max-sm:*:flex-1"
               value={[filter]}
               onValueChange={(next) => {
                 const value = next[0];
-                if (value === "all" || value === "claudeAgent" || value === "codex") {
-                  setFilter(value);
+                const selected = filters.find((item) => item.value === value);
+                if (selected) {
+                  setFilter(selected.value);
                   setPages(1);
                 }
               }}
             >
-              {FILTERS.map((item) => (
+              {filters.map((item) => (
                 <Toggle
                   key={item.value}
                   value={item.value}
@@ -321,12 +337,10 @@ export function AccountActivityDialog({
           </div>
         </DialogPanel>
         <DialogFooter>
-          <p className="mr-auto text-xs text-muted-foreground">
-            Kept on {deviceLabel}: the last {ACTIVITY_MAX_ENTRIES} events.
-          </p>
+          <p className="mr-auto text-xs text-muted-foreground">{gt`Kept on ${{ deviceLabel }}: the last ${{ activityMaxEntries: ACTIVITY_MAX_ENTRIES }} events.`}</p>
           <DialogClose render={<Button variant="outline" size="sm" />}>
             <ArrowLeftIcon />
-            Accounts
+            <T>Accounts</T>
           </DialogClose>
         </DialogFooter>
       </DialogPopup>

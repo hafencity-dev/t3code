@@ -7,6 +7,7 @@ import {
 import { createModelCapabilities } from "@t3tools/shared/model";
 import { assert, it } from "@effect/vitest";
 
+import { mergeProviderSnapshot } from "./ProviderRegistry.ts";
 import { hydrateCachedProvider } from "./providerStatusCache.ts";
 
 const emptyCapabilities = createModelCapabilities({ optionDescriptors: [] });
@@ -91,6 +92,31 @@ it.layer(NodeServices.layer)("providerStatusCache", (it) => {
         message: cachedCodex.message,
       },
     );
+  });
+
+  it("resets Google identity and catalogs when the same instance selects another account", () => {
+    const driver = ProviderDriverKind.make("antigravity");
+    const previous = makeProvider(driver, {
+      auth: { status: "authenticated", email: "saved@example.test" },
+    });
+    const selected = makeProvider(driver, {
+      status: "warning",
+      auth: { status: "unknown" },
+      continuation: { groupKey: "antigravity:instance:antigravity:profile:other" },
+    });
+    for (const [cachedProvider, fallbackProvider] of [
+      [previous, selected],
+      [selected, previous],
+    ] as const) {
+      assert.deepStrictEqual(
+        hydrateCachedProvider({ cachedProvider, fallbackProvider }),
+        fallbackProvider,
+      );
+      assert.deepStrictEqual(
+        mergeProviderSnapshot(cachedProvider, fallbackProvider),
+        fallbackProvider,
+      );
+    }
   });
 
   it("does not resurrect a stale Claude-via-Codex route from the cache", () => {

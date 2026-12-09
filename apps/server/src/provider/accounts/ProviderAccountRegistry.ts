@@ -14,7 +14,7 @@ import { syncDirectory } from "./durableFs.ts";
 // @effect-diagnostics-next-line extendsNativeError:off - The Promise-based registry exposes safe validation failures by instanceof.
 export class ProviderAccountRegistryGuardError extends Error {}
 
-const Driver = Schema.Literals(["claudeAgent", "codex"]);
+const Driver = Schema.Literals(["claudeAgent", "codex", "antigravity"]);
 export type ProviderAccountDriver = typeof Driver.Type;
 const LastUsage = Schema.Struct({
   email: Schema.optional(Schema.String),
@@ -52,6 +52,7 @@ const AutoSwitch = Schema.Struct({
   enabled: Schema.Boolean,
   thresholdPercent: Schema.Int.check(Schema.isBetween({ minimum: 5, maximum: 50 })),
   includeFableUsage: Schema.optional(Schema.Boolean),
+  antigravityQuotaPool: Schema.optional(Schema.Literals(["gemini", "thirdParty", "all"])),
   /** Files from before the separate weekly threshold omit it; reads default it to 2. */
   weeklyThresholdPercent: Schema.optional(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 25 })),
@@ -88,6 +89,7 @@ const StoredRegistry = Schema.Struct({
     Schema.Struct({
       claudeAgent: Schema.optional(AutoSwitch),
       codex: Schema.optional(AutoSwitch),
+      antigravity: Schema.optional(AutoSwitch),
     }),
   ),
   windowPrimer: Schema.optional(Schema.Struct({ claudeAgent: Schema.optional(WindowPrimer) })),
@@ -103,7 +105,7 @@ function isMissing(error: unknown) {
   return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
 }
 function normalizeHome(driver: ProviderAccountDriver, homePath: string | undefined) {
-  if (driver === "codex" && !homePath?.trim()) return "";
+  if (driver !== "claudeAgent" && !homePath?.trim()) return "";
   if (!homePath?.trim())
     throw new ProviderAccountRegistryGuardError(
       "Claude account home must be resolved before capture.",
@@ -187,7 +189,7 @@ export async function createProviderAccountRegistry(input: { stateDir: string })
         driver,
         label: "Default",
         kind: "default",
-        homePath,
+        homePath: driver === "antigravity" ? "" : homePath,
         ...(originalHomePath !== undefined ? { originalHomePath } : {}),
         createdAt: new Date().toISOString(),
         status: "ready",
@@ -275,6 +277,10 @@ export async function createProviderAccountRegistry(input: { stateDir: string })
         if (driver !== "claudeAgent" && patch.includeFableUsage !== undefined) {
           throw new ProviderAccountRegistryGuardError("Only Claude accounts have a Fable quota.");
         }
+        if (driver !== "antigravity" && patch.antigravityQuotaPool !== undefined)
+          throw new ProviderAccountRegistryGuardError(
+            "Only Antigravity accounts have quota pools.",
+          );
         const previous = getAutoSwitch(driver);
         const thresholdPercent =
           patch.thresholdPercent === undefined ? previous.thresholdPercent : patch.thresholdPercent;
@@ -307,6 +313,9 @@ export async function createProviderAccountRegistry(input: { stateDir: string })
           ...(patch.includeFableUsage === undefined
             ? {}
             : { includeFableUsage: patch.includeFableUsage }),
+          ...(patch.antigravityQuotaPool === undefined
+            ? {}
+            : { antigravityQuotaPool: patch.antigravityQuotaPool }),
           ...(patch.lastSwitch !== undefined ? { lastSwitch: patch.lastSwitch } : {}),
           ...(patch.lastManualSwitchAt !== undefined
             ? { lastManualSwitchAt: patch.lastManualSwitchAt }
@@ -396,7 +405,7 @@ export async function createProviderAccountRegistry(input: { stateDir: string })
         const id = NodeCrypto.randomUUID();
         const homePath = NodePath.join(
           root,
-          options.driver === "claudeAgent" ? "claude" : "codex",
+          options.driver === "claudeAgent" ? "claude" : options.driver,
           id,
         );
         const materialize =
@@ -404,13 +413,16 @@ export async function createProviderAccountRegistry(input: { stateDir: string })
             ? materializeClaudeAccountHome
             : materializeCodexAccountHome;
         try {
-          await materialize({
-            homePath,
-            sharedHomePath: options.sharedHomePath,
-            ...(options.sourceConfigPath !== undefined
-              ? { sourceConfigPath: options.sourceConfigPath }
-              : {}),
-          });
+          if (options.driver === "antigravity")
+            await NodeFSP.mkdir(homePath, { recursive: true, mode: 0o700 });
+          else
+            await materialize({
+              homePath,
+              sharedHomePath: options.sharedHomePath,
+              ...(options.sourceConfigPath !== undefined
+                ? { sourceConfigPath: options.sourceConfigPath }
+                : {}),
+            });
           const entry: ProviderAccountEntry = {
             id,
             driver: options.driver,

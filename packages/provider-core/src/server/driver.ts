@@ -9,6 +9,8 @@ import type {
   ResolvedProviderInstanceEnvironment,
   ProviderInstanceId,
   ProviderRuntimeModeLimit,
+  ProviderSetupError,
+  ServerProviderUsageLimits,
   ServerProvider,
   ServerProviderWorkspaceSnapshot,
 } from "@t3tools/contracts";
@@ -76,6 +78,16 @@ export interface ProviderInstance {
   readonly orchestrationAdapter: ProviderAdapter.ProviderAdapterV2["Service"];
   readonly textGeneration: ProviderTextGeneration;
   readonly auth?: ProviderAuthController;
+  // fork: account switcher uses the provider's own authentication and quota readers.
+  readonly accountProfiles?: {
+    readonly canReadUsage: Effect.Effect<boolean>;
+    readonly auth: (
+      profile: string,
+    ) => Effect.Effect<ProviderAuthController, ProviderSetupError, Scope.Scope>;
+    readonly usage: (
+      profile: string,
+    ) => Effect.Effect<ServerProviderUsageLimits, ProviderSetupError>;
+  };
   readonly acpSessionManagement?: {
     readonly listSessions: (input: {
       readonly cwd: string;

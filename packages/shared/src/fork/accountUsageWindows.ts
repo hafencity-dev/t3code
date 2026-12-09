@@ -1,6 +1,11 @@
 // fork: which usage windows decide an account's headroom, shared by the account switcher
 // (web) and the auto-switch policy and window primer (server).
-import type { ServerProviderUsageLimits, ServerProviderUsageWindow } from "@t3tools/contracts";
+import { antigravityUsageWindowPool } from "../usageLimits.ts";
+import type {
+  AntigravityQuotaPool,
+  ServerProviderUsageLimits,
+  ServerProviderUsageWindow,
+} from "@t3tools/contracts";
 
 export const CLAUDE_SESSION_RESERVE_PERCENT = 20;
 
@@ -41,7 +46,16 @@ export function isModelScopedWeeklyWindow(window: UsageWindowShape) {
 export function accountGatingWindows<W extends UsageWindowShape>(
   windows: readonly W[],
   includeFableUsage = false,
+  antigravityQuotaPool?: AntigravityQuotaPool,
 ): W[] {
+  if (antigravityQuotaPool !== undefined) {
+    return windows.filter((window) => {
+      const pool = antigravityUsageWindowPool(window);
+      return (
+        pool !== undefined && (antigravityQuotaPool === "all" || pool === antigravityQuotaPool)
+      );
+    });
+  }
   const hasPrimaryWeekly = windows.some(
     (window) => window.kind === "weekly" && window.id === PRIMARY_WEEKLY_WINDOW_ID,
   );
@@ -51,6 +65,32 @@ export function accountGatingWindows<W extends UsageWindowShape>(
           !isModelScopedWeeklyWindow(window) || (includeFableUsage && isFableWeeklyWindow(window)),
       )
     : [...windows];
+}
+
+export function measuredAntigravityQuotaWindows(
+  windows: readonly ServerProviderUsageWindow[],
+  quotaPool: AntigravityQuotaPool,
+) {
+  return accountGatingWindows(windows, false, quotaPool).filter(
+    (window) =>
+      window.kind !== "other" &&
+      Number.isFinite(window.usedPercent) &&
+      window.usedPercent >= 0 &&
+      window.usedPercent <= 100,
+  );
+}
+
+// Selecting both pools requires a measurement for each; a missing pool may already be exhausted.
+export function hasMeasuredAntigravityQuota(
+  windows: readonly ServerProviderUsageWindow[],
+  quotaPool: AntigravityQuotaPool,
+) {
+  const pools = new Set(
+    measuredAntigravityQuotaWindows(windows, quotaPool).map(antigravityUsageWindowPool),
+  );
+  return quotaPool === "all"
+    ? pools.has("gemini") && pools.has("thirdParty")
+    : pools.has(quotaPool);
 }
 
 export function isFableWeeklyWindow(window: UsageWindowShape) {
@@ -85,11 +125,12 @@ export function inactiveUsageStaleness(
     | undefined,
   now: number,
   includeFableUsage = false,
+  antigravityQuotaPool?: AntigravityQuotaPool,
 ): InactiveUsageStaleness {
   if (!usage) return { stale: true, reason: "neverMeasured" };
   const checkedAt = Date.parse(usage.checkedAt);
   if (!Number.isFinite(checkedAt)) return { stale: true, reason: "neverMeasured" };
-  const resets = accountGatingWindows(usage.windows, includeFableUsage)
+  const resets = accountGatingWindows(usage.windows, includeFableUsage, antigravityQuotaPool)
     .filter((window) => window.kind !== "other" && window.resetsAt !== undefined)
     .map((window) => Date.parse(window.resetsAt!))
     .filter((at) => at > checkedAt);

@@ -1,8 +1,14 @@
+import { useGT } from "gt-react";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ProviderAccountId, ProviderAccountGroup } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  ProviderAccountId,
+  ProviderAccountGroup,
+  ProviderAccountDriver,
+} from "@t3tools/contracts";
 import { useRef, useState } from "react";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
@@ -25,8 +31,9 @@ export function SwitchAccountAction({
   environmentId,
   accountId,
   switchMode,
+  driver,
   label,
-  children = "Switch",
+  children,
   variant = "default",
   size = "xs",
   fill = false,
@@ -39,6 +46,7 @@ export function SwitchAccountAction({
   environmentId: EnvironmentId;
   accountId: ProviderAccountId;
   switchMode: ProviderAccountGroup["switchMode"];
+  driver: ProviderAccountDriver;
   label: string;
   children?: string;
   variant?: "default" | "outline";
@@ -53,6 +61,7 @@ export function SwitchAccountAction({
   onEnd?: (accountId: ProviderAccountId) => void;
   onSwitched?: () => void;
 }) {
+  const gt = useGT();
   const switchAccount = useAtomCommand(providerAccountsEnvironment.switchAccount, {
     reportFailure: false,
   });
@@ -71,7 +80,7 @@ export function SwitchAccountAction({
       });
       if (result._tag === "Success") {
         setRunning(null);
-        toastManager.add({ type: "success", ...accountSwitchSuccess(switchMode, label) });
+        toastManager.add({ type: "success", ...accountSwitchSuccess(switchMode, label, driver) });
         onSwitched?.();
       } else if (!isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
@@ -82,11 +91,11 @@ export function SwitchAccountAction({
           setRunning(null);
           toastManager.add({
             type: "error",
-            title: `Couldn't switch to ${label}`,
+            title: gt`Couldn't switch to ${{ label }}`,
             description:
               error instanceof Error && error.message
                 ? error.message
-                : "The account could not be switched.",
+                : gt`The account could not be switched.`,
           });
         }
       }
@@ -103,12 +112,12 @@ export function SwitchAccountAction({
       size={size}
       variant={variant}
       disabled={disabled}
-      {...(children === "Switch" ? { "aria-label": `Switch to ${label}` } : {})}
+      {...(children === undefined ? { "aria-label": gt`Switch to ${{ label }}` } : {})}
       {...(fill ? { className: "w-full" } : {})}
       onClick={() => void run(false)}
     >
       {showSwitching ? <Spinner /> : null}
-      <span className="truncate">{showSwitching ? "Switching…" : children}</span>
+      <span className="truncate">{showSwitching ? gt`Switching…` : (children ?? gt`Switch`)}</span>
     </Button>
   );
   return (
@@ -128,6 +137,7 @@ export function SwitchAccountAction({
       )}
       {running !== null && switchMode === "restart" ? (
         <StopTurnsDialog
+          driver={driver}
           label={label}
           runningTurnCount={running}
           switching={switching}

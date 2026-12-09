@@ -8,6 +8,7 @@ import { NodeServices } from "@effect/platform-node";
 import {
   OrchestrationV2ThreadShellSnapshot,
   ProviderAccountId,
+  ProviderAuthState,
   ProviderInstanceId,
   ProviderDriverKind,
   ServerProvider,
@@ -131,9 +132,11 @@ vi.mock("./ClaudeCredentialSwitch.ts", async (importOriginal) => {
 type Probe = typeof probeAccountUsage;
 const idleProbe = () => Effect.never;
 
+const antigravityId = ProviderInstanceId.make("antigravity");
 const codexId = ProviderInstanceId.make("codex");
 const claudeId = ProviderInstanceId.make("claudeAgent");
 const checkedAt = "2026-09-23T12:00:00.000Z";
+const decodeAuthState = Schema.decodeSync(ProviderAuthState);
 const decodeProvider = Schema.decodeUnknownSync(ServerProvider);
 const provider = decodeProvider({
   instanceId: "codex",
@@ -195,6 +198,8 @@ describe("ProviderAccountsService", () => {
       pending?: boolean;
       backoff?: boolean;
       runningClaude?: boolean;
+      runningAntigravity?: () => boolean;
+      googleProfiles?: ProviderInstance["accountProfiles"];
       environment?: ProviderInstanceEnvironment;
       hostEnvironment?: NodeJS.ProcessEnv;
       managedPolicy?: ManagedPolicySummary;
@@ -248,6 +253,14 @@ describe("ProviderAccountsService", () => {
                     ],
                   }),
             },
+            ...(options.googleProfiles
+              ? {
+                  [antigravityId]: {
+                    driver: ProviderDriverKind.make("antigravity"),
+                    config: { binaryPath: "never-spawn-this-agy" },
+                  },
+                }
+              : {}),
             [codexId]: {
               driver: ProviderDriverKind.make("codex"),
               displayName: "Keep this instance name",
@@ -270,11 +283,11 @@ describe("ProviderAccountsService", () => {
       Layer.mock(ProjectionStoreV2)({
         getShellSnapshot: () =>
           Effect.succeed(
-            !options.runningClaude
+            !options.runningClaude && !options.runningAntigravity?.()
               ? shell
               : decodeShell({
                   ...shell,
-                  threads: [accountThreadShell(claudeId)],
+                  threads: [accountThreadShell(options.runningClaude ? claudeId : antigravityId)],
                 }),
           ),
       }),
@@ -295,9 +308,10 @@ describe("ProviderAccountsService", () => {
                 if (!instance) {
                   instance = {
                     instanceId,
-                    driverKind: ProviderDriverKind.make(
-                      instanceId === codexId ? "codex" : "claudeAgent",
-                    ),
+                    driverKind: ProviderDriverKind.make(instanceId),
+                    ...(instanceId === antigravityId && options.googleProfiles
+                      ? { accountProfiles: options.googleProfiles }
+                      : {}),
                     displayName: undefined,
                     enabled: true,
                     ...(instanceId === claudeId && options.invalidateClaudeCaches
@@ -355,6 +369,294 @@ describe("ProviderAccountsService", () => {
       }),
     );
   }
+
+  async function seedGoogleAccount() {
+    const registry = await createProviderAccountRegistry({
+      stateDir: NodePath.join(root, "state/userdata"),
+    });
+    const account = await registry.createManaged({
+      driver: "antigravity",
+      label: "Work",
+      sharedHomePath: root,
+    });
+    await registry.update(account.id, { status: "ready" });
+    seeded = { id: ProviderAccountId.make(account.id), homePath: account.homePath };
+  }
+
+  it.effect(
+    "exposes personal Google accounts only to compatible clients and isolates profile usage across switches",
+    () => {
+      let running = true;
+      let usageAllowed = true;
+      const profiles: string[] = [];
+      const group = (snapshot: ProviderAccountsSnapshot) =>
+        snapshot.groups.find((entry) => entry.driver === "antigravity")!;
+      return run(
+        Effect.gen(function* () {
+          const service = yield* ProviderAccountsService;
+          const settings = yield* ServerSettings.ServerSettingsService;
+          const handlers = makeProviderAccountsRpcHandlers({
+            providerAccounts: service,
+            currentSessionId: "owner",
+          });
+          expect(group(yield* handlers[WS_METHODS.providerAccountsList]({}))).toBeUndefined();
+          const initial = group(
+            yield* handlers[WS_METHODS.providerAccountsList]({ includeAntigravity: true }),
+          );
+          expect(initial.switchMode).toBe("restart");
+          const original = initial.accounts.find((entry) => entry.active)!;
+          const managed = initial.accounts.find((entry) => entry.kind === "managed")!;
+          const refresh = () =>
+            service.refreshUsage({ accountIds: [original.id, managed.id], force: true });
+          const measured = group(yield* refresh());
+          expect(
+            measured.accounts.find((a) => a.id === original.id)?.usage?.windows[0]?.usedPercent,
+          ).toBe(17);
+          expect(
+            measured.accounts.find((a) => a.id === managed.id)?.usage?.windows[0]?.usedPercent,
+          ).toBe(82);
+          expect(profiles).toHaveLength(2);
+          expect(profiles).toContain(seeded!.homePath);
+          expect(
+            profiles.some((path) =>
+              path.startsWith(
+                NodePath.join(root, "state/userdata/providers/antigravity") + NodePath.sep,
+              ),
+            ),
+          ).toBe(true);
+          yield* refresh();
+          expect(profiles).toHaveLength(2);
+          expect(
+            yield* service.switchAccount({ accountId: managed.id }).pipe(Effect.flip),
+          ).toMatchObject({
+            _tag: "ProviderAccountBusyError",
+            runningTurnCount: 1,
+          });
+          expect(group(yield* service.list()).activeAccountId).toBe(original.id);
+          running = false;
+          const switched = group(yield* service.switchAccount({ accountId: managed.id }));
+          expect(switched.activeAccountId).toBe(managed.id);
+          expect(switched.accounts.find((a) => a.active)?.usage?.windows[0]?.usedPercent).toBe(82);
+          expect(
+            (yield* settings.getSettings).providerInstances[antigravityId]?.config,
+          ).toMatchObject({
+            binaryPath: "never-spawn-this-agy",
+            accountHomePath: seeded!.homePath,
+          });
+          const restored = group(yield* service.switchAccount({ accountId: original.id }));
+          expect(restored.accounts.find((a) => a.active)?.usage?.windows[0]?.usedPercent).toBe(17);
+          expect(
+            (yield* settings.getSettings).providerInstances[antigravityId]?.config,
+          ).toMatchObject({
+            binaryPath: "never-spawn-this-agy",
+            accountHomePath: "",
+          });
+          usageAllowed = false;
+          for (const account of group(yield* service.list()).accounts) {
+            expect(account.usage?.windows ?? []).toHaveLength(0);
+          }
+        }),
+        false,
+        {
+          runningAntigravity: () => running,
+          before: seedGoogleAccount,
+          googleProfiles: {
+            canReadUsage: Effect.sync(() => usageAllowed),
+            auth: () => Effect.die("unexpected login"),
+            usage: (profile) =>
+              Effect.sync(() => {
+                profiles.push(profile);
+                return {
+                  checkedAt: new Date(0).toISOString(),
+                  windows: [
+                    {
+                      id: "gemini-5h",
+                      kind: "session" as const,
+                      label: "Gemini · 5-hour",
+                      usedPercent: profile === seeded!.homePath ? 82 : 17,
+                    },
+                  ],
+                };
+              }),
+          },
+        },
+      );
+    },
+  );
+
+  it.effect(
+    "switches Antigravity when the selected Claude/GPT quota runs out with Gemini quota remaining",
+    () => {
+      const limits = (percent: number) => ({
+        checkedAt: new Date(0).toISOString(),
+        windows: [
+          {
+            id: "gemini-weekly",
+            label: "Gemini · Weekly",
+            kind: "weekly" as const,
+            usedPercent: 10,
+          },
+          {
+            id: "3p-weekly",
+            label: "Claude/GPT · Weekly",
+            kind: "weekly" as const,
+            usedPercent: percent,
+          },
+        ],
+      });
+      const native = decodeProvider({
+        ...provider,
+        instanceId: antigravityId,
+        driver: "antigravity",
+        continuation: { groupKey: "antigravity:instance:antigravity" },
+        usageLimits: limits(99),
+      });
+      return run(
+        Effect.gen(function* () {
+          const service = yield* ProviderAccountsService;
+          const events = yield* Stream.toQueue(service.autoSwitchEvents, { capacity: "unbounded" });
+          yield* service.setAutoSwitch({
+            driver: "antigravity",
+            enabled: true,
+            antigravityQuotaPool: "thirdParty",
+          });
+          for (;;) {
+            const event = yield* Queue.take(events);
+            if (event._tag !== "switched") continue;
+            expect(event).toMatchObject({
+              driver: "antigravity",
+              toAccountId: seeded!.id,
+              trigger: "weekly",
+            });
+            break;
+          }
+          const accounts = (yield* service.list()).groups.find(
+            (group) => group.driver === "antigravity",
+          )!.accounts;
+          expect(accounts.find((account) => account.active)).toMatchObject({
+            id: seeded!.id,
+            usage: limits(10),
+          });
+        }),
+        false,
+        {
+          before: seedGoogleAccount,
+          providers: [native],
+          googleProfiles: {
+            canReadUsage: Effect.succeed(true),
+            auth: () => Effect.die("unexpected login"),
+            usage: (profile) => Effect.succeed(limits(profile === seeded!.homePath ? 10 : 99)),
+          },
+        },
+      );
+    },
+  );
+
+  it.effect("binds a Google sign-in code to its owner and newly allocated profile", () => {
+    const waiting = decodeAuthState({
+      instanceId: antigravityId,
+      phase: "waiting",
+      flowId: "test-flow",
+      message: null,
+      expiresAt: null,
+      authorizationUrl: "https://accounts.google.com/test",
+      interaction: {
+        id: "code",
+        type: "credentials",
+        fields: [{ name: "code", label: "Code", secret: true }],
+      },
+    });
+    let profile: string | undefined;
+    let response: unknown;
+    return run(
+      Effect.gen(function* () {
+        const service = yield* ProviderAccountsService;
+        let loginId = "";
+        const events = yield* service
+          .startLogin("owner", { driver: "antigravity", label: "Team Google" })
+          .pipe(
+            Stream.tap((event) =>
+              Effect.gen(function* () {
+                if (event._tag === "started") loginId = event.loginId;
+                if (event._tag === "browser") {
+                  expect(event).toMatchObject({ url: waiting.authorizationUrl, needsCode: true });
+                  expect(
+                    (yield* service
+                      .submitLoginCode("other-owner", { loginId, code: "wrong" })
+                      .pipe(Effect.flip)).message,
+                  ).toContain("not found");
+                  yield* service.submitLoginCode("owner", { loginId, code: "test-code" });
+                }
+              }),
+            ),
+            Stream.runCollect,
+          );
+        const done = events.at(-1);
+        expect(done?._tag).toBe("completed");
+        if (done?._tag !== "completed") return;
+        expect(response).toMatchObject({
+          flowId: "test-flow",
+          response: { type: "credentials", values: { code: "test-code" } },
+        });
+        expect(profile).toBe(
+          NodePath.join(root, "state/userdata/fork/provider-accounts/antigravity", done.accountId),
+        );
+        const account = (yield* service.list()).groups
+          .find((entry) => entry.driver === "antigravity")!
+          .accounts.find((entry) => entry.id === done.accountId);
+        expect(account).toMatchObject({ label: "Team Google", status: "ready", active: false });
+      }),
+      false,
+      {
+        googleProfiles: {
+          canReadUsage: Effect.succeed(true),
+          auth: (path) =>
+            Effect.gen(function* () {
+              profile = path;
+              const accepted = yield* Deferred.make<void>();
+              const complete = { ...waiting, phase: "succeeded" as const };
+              return {
+                start: () => Effect.succeed(waiting),
+                complete: () => Effect.die("unexpected callback"),
+                respond: (_owner, input) =>
+                  Effect.gen(function* () {
+                    response = input;
+                    yield* Deferred.succeed(accepted, undefined);
+                    return complete;
+                  }),
+                subscribe: () =>
+                  Stream.succeed(waiting).pipe(
+                    Stream.concat(
+                      Stream.fromEffect(Deferred.await(accepted).pipe(Effect.as(complete))),
+                    ),
+                  ),
+                cancel: () => Effect.succeed(complete),
+                logout: () => Effect.die("unexpected logout"),
+              };
+            }),
+          usage: () => Effect.succeed({ checkedAt, windows: [] }),
+        },
+      },
+    );
+  });
+
+  it.effect(
+    "hides Google account operations when the native instance has no personal-profile capability",
+    () =>
+      run(
+        Effect.gen(function* () {
+          const service = yield* ProviderAccountsService;
+          expect(
+            (yield* service.list()).groups.some((group) => group.driver === "antigravity"),
+          ).toBe(false);
+          expect(
+            yield* service
+              .setAutoSwitch({ driver: "antigravity", enabled: true })
+              .pipe(Effect.flip),
+          ).toMatchObject({ message: expect.stringContaining("personal Google sign-in") });
+        }),
+      ),
+  );
 
   it.effect(
     "refreshes active Claude usage through a deduplicated gate and honors 429 backoff",

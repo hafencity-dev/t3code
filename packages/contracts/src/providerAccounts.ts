@@ -1,4 +1,4 @@
-/** Environment-owned saved accounts for the default Claude and Codex instances. */
+/** Environment-owned saved accounts for the default Claude, Codex and Antigravity instances. */
 import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
 
@@ -10,7 +10,7 @@ import { ServerProviderUsageLimits } from "./providerUsageLimits.ts";
 export const ProviderAccountId = TrimmedNonEmptyString.pipe(Schema.brand("ProviderAccountId"));
 export type ProviderAccountId = typeof ProviderAccountId.Type;
 
-export const ProviderAccountDriver = Schema.Literals(["claudeAgent", "codex"]);
+export const ProviderAccountDriver = Schema.Literals(["claudeAgent", "codex", "antigravity"]);
 export type ProviderAccountDriver = typeof ProviderAccountDriver.Type;
 
 // Only display metadata crosses the wire; credential files remain in the account home.
@@ -73,12 +73,16 @@ export const ProviderAccountAutoSwitchWeeklyThresholdPercent = Schema.Int.check(
 export type ProviderAccountAutoSwitchWeeklyThresholdPercent =
   typeof ProviderAccountAutoSwitchWeeklyThresholdPercent.Type;
 
+export const AntigravityQuotaPool = Schema.Literals(["gemini", "thirdParty", "all"]);
+export type AntigravityQuotaPool = typeof AntigravityQuotaPool.Type;
+
 export const ProviderAccountAutoSwitch = Schema.Struct({
   enabled: Schema.Boolean,
   thresholdPercent: ProviderAccountAutoSwitchThresholdPercent,
   weeklyThresholdPercent: ProviderAccountAutoSwitchWeeklyThresholdPercent,
   state: Schema.Literals(["off", "watching", "pending", "waiting", "paused"]),
   includeFableUsage: Schema.optional(Schema.Boolean),
+  antigravityQuotaPool: Schema.optional(AntigravityQuotaPool),
   message: Schema.optional(TrimmedNonEmptyString),
   pendingTargetAccountId: Schema.optional(ProviderAccountId),
   wakeAt: Schema.optional(IsoDateTime),
@@ -219,6 +223,7 @@ export const ProviderAccountActivityEntry = Schema.Struct({
       enabled: Schema.Boolean,
       enabledChanged: Schema.optional(Schema.Boolean),
       includeFableUsage: Schema.optional(Schema.Boolean),
+      antigravityQuotaPool: Schema.optional(AntigravityQuotaPool),
       thresholdPercent: Schema.optional(NonNegativeInt),
       weeklyThresholdPercent: Schema.optional(NonNegativeInt),
     }),
@@ -231,7 +236,11 @@ export type ProviderAccountActivityEntry = typeof ProviderAccountActivityEntry.T
 
 export const PROVIDER_ACCOUNT_ACTIVITY_MAX_LIMIT = 500;
 
+// Peers before Antigravity only decode the two original driver literals.
+const supportedAccountGroups = { includeAntigravity: Schema.optional(Schema.Boolean) };
+
 export const ProviderAccountsActivityInput = Schema.Struct({
+  ...supportedAccountGroups,
   driver: Schema.optional(ProviderAccountDriver),
   /** Defaults to 100. */
   limit: Schema.optional(
@@ -261,9 +270,10 @@ export class ProviderAccountBusyError extends Schema.TaggedError<ProviderAccount
   { runningTurnCount: NonNegativeInt },
 ) {}
 
-export const ProviderAccountsListInput = Schema.Struct({});
+export const ProviderAccountsListInput = Schema.Struct(supportedAccountGroups);
 export type ProviderAccountsListInput = typeof ProviderAccountsListInput.Type;
 export const ProviderAccountsRefreshUsageInput = Schema.Struct({
+  ...supportedAccountGroups,
   accountIds: Schema.optional(Schema.Array(ProviderAccountId)),
   force: Schema.optional(Schema.Boolean),
 });
@@ -283,38 +293,47 @@ export type ProviderAccountsSubmitLoginCodeInput = typeof ProviderAccountsSubmit
 export const ProviderAccountsCancelLoginInput = Schema.Struct({ loginId: TrimmedNonEmptyString });
 export type ProviderAccountsCancelLoginInput = typeof ProviderAccountsCancelLoginInput.Type;
 export const ProviderAccountsSwitchInput = Schema.Struct({
+  ...supportedAccountGroups,
   accountId: ProviderAccountId,
   interruptRunning: Schema.optional(Schema.Boolean),
 });
 export type ProviderAccountsSwitchInput = typeof ProviderAccountsSwitchInput.Type;
 export const ProviderAccountsRenameInput = Schema.Struct({
+  ...supportedAccountGroups,
   accountId: ProviderAccountId,
   label: TrimmedNonEmptyString,
 });
 export type ProviderAccountsRenameInput = typeof ProviderAccountsRenameInput.Type;
-export const ProviderAccountsRemoveInput = Schema.Struct({ accountId: ProviderAccountId });
+export const ProviderAccountsRemoveInput = Schema.Struct({
+  ...supportedAccountGroups,
+  accountId: ProviderAccountId,
+});
 export type ProviderAccountsRemoveInput = typeof ProviderAccountsRemoveInput.Type;
 
 export const ProviderAccountsSetAutoSwitchInput = Schema.Struct({
+  ...supportedAccountGroups,
   driver: ProviderAccountDriver,
   enabled: Schema.Boolean,
   thresholdPercent: Schema.optional(ProviderAccountAutoSwitchThresholdPercent),
   weeklyThresholdPercent: Schema.optional(ProviderAccountAutoSwitchWeeklyThresholdPercent),
   includeFableUsage: Schema.optional(Schema.Boolean),
+  antigravityQuotaPool: Schema.optional(AntigravityQuotaPool),
 });
 export type ProviderAccountsSetAutoSwitchInput = typeof ProviderAccountsSetAutoSwitchInput.Type;
 export const ProviderAccountsSetWindowPrimerInput = Schema.Struct({
+  ...supportedAccountGroups,
   driver: Schema.Literal("claudeAgent"),
   enabled: Schema.Boolean,
 });
 export type ProviderAccountsSetWindowPrimerInput = typeof ProviderAccountsSetWindowPrimerInput.Type;
 export const ProviderAccountsSetAutoSwitchExcludedInput = Schema.Struct({
+  ...supportedAccountGroups,
   accountId: ProviderAccountId,
   excluded: Schema.Boolean,
 });
 export type ProviderAccountsSetAutoSwitchExcludedInput =
   typeof ProviderAccountsSetAutoSwitchExcludedInput.Type;
-export const ProviderAccountsAutoSwitchEventsInput = Schema.Struct({});
+export const ProviderAccountsAutoSwitchEventsInput = Schema.Struct(supportedAccountGroups);
 export type ProviderAccountsAutoSwitchEventsInput =
   typeof ProviderAccountsAutoSwitchEventsInput.Type;
 

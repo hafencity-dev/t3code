@@ -1,6 +1,6 @@
 # Account Switcher
 
-Save several Claude Code and Codex accounts and switch between them when one runs low. Open
+Save several Claude Code, Codex, and Google Antigravity accounts and switch between them when one runs low. Open
 **Accounts** in the sidebar, below the usage stats.
 
 The sidebar manages Codex logins when the default Codex instance uses CLI credentials. If it uses
@@ -9,13 +9,16 @@ a managed ChatGPT connection, select the account from the thread’s model picke
 
 ## Add an account
 
-1. Open **Accounts** and select **Add account** next to Claude Code or Codex.
+1. Open **Accounts** and select **Add account** next to the provider you want to use.
 2. Optionally enter a name, then select **Start sign-in**. Without a name, the account is listed
-   by its email address.
+   by its email address when the provider supplies one. Give Google accounts distinct names.
 3. Codex: open the link (or scan the QR code) and enter the device code. Claude Code: open the
-   link, sign in, and paste the code shown in the browser back into the dialog.
+   link, sign in, and paste the code shown in the browser back into the dialog. For Antigravity,
+   choose your personal Google account and paste the code or full confirmation URL.
 
-A login that is already saved is rejected. If your browser is still signed in to claude.ai or
+Antigravity does not report a Google account identifier. Check the email address on Google's sign-in page each time you add an account. Choosing the same account twice creates two profiles that share the same quota.
+
+When the provider supplies a stable identity, the switcher checks for a login that is already saved. If your browser is still signed in to claude.ai or
 chatgpt.com with another saved account, sign out there first or use a private window. A copy saved
 before this check shows **Same account as …** with **Remove**.
 
@@ -50,7 +53,7 @@ with the same priority.
 - **Claude Code** switches in place, like running `claude auth login` in a terminal. Running
   sessions keep going and use the new account from their next request. On macOS this can take up
   to about 30 seconds.
-- **Codex** restarts its provider. If turns are running, the dialog asks before stopping them.
+- **Codex and Antigravity** restart their respective provider. If turns are running, the dialog asks before stopping them.
 
 Threads keep their history after a switch. The first turn after switching rebuilds the prompt cache
 on the new account.
@@ -60,11 +63,17 @@ new account the next time you switch.
 
 ## Automatic switching
 
+For **Antigravity**, choose the model group whose allowance should drive switching. **Gemini** is
+the default. Choose **Claude/GPT** if you use those models through Antigravity, or **Both model
+groups** if you need headroom in both. The five-hour and weekly thresholds apply to Google's
+reported limits for the selected group. Enable usage access for Antigravity on that environment
+and use Antigravity CLI 1.5.22 or later to read the limits.
+
 If you use Fable as your main agent, turn on **Include Fable quota** under Claude Code’s
 **Auto-switch** settings. The weekly threshold then also applies to the reported Fable quota
 when switching away from the active account and choosing the next one. This option is off by default.
 
-Turn on **Auto-switch** per provider. It has two thresholds: **5-hour at** (20% left for Claude, 10% for Codex by default)
+Turn on **Auto-switch** per provider. It has two thresholds: **5-hour at** (20% left for Claude, 10% for Codex and Antigravity by default)
 and **Weekly at** (2% left by default). The weekly threshold is low so each account's weekly quota
 gets used almost fully, while still switching before it runs out, so no chat stops mid-turn. When
 the active account reaches either threshold, T3 Code switches to the account whose weekly limit
@@ -81,7 +90,7 @@ resets. An early switch waits at least 5 minutes after the last switch. Once no 
 much left, auto-switch enters an **Endgame**: each account runs down to 1% of its weekly limit before
 it moves on, soonest weekly reset first, and then it waits for the first weekly reset.
 
-Automatic switching never interrupts a running Codex turn; it waits until the turn finishes. A
+Automatic switching waits until running Codex or Antigravity turns finish. A
 manual switch does not pause it: once the account you picked reaches a threshold, it switches as
 usual. A toast explains every automatic switch.
 
@@ -121,7 +130,7 @@ will retry and keeps the last known numbers.
 
 ## Limits
 
-- Only the default Claude Code and Codex providers can switch accounts.
+- The switcher manages the default Claude Code, Codex, and Antigravity instances. For Antigravity, select **Google account** as the sign-in method. Gemini Enterprise, Gemini API key, and Vertex AI connections are managed in provider settings.
 - The Claude → Codex routing login is separate and does not switch.
 - New Claude accounts copy your MCP server list once. MCP servers that use OAuth need to be signed
   in again per account.

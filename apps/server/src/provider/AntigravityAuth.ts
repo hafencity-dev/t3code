@@ -337,7 +337,9 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function* <
 
   const runSignIn = Effect.fn("AntigravityAuth.runSignIn")(
     function* (flow: AuthFlow, stopSessions: Effect.Effect<void, ProviderSetupError>) {
-      yield* stopSessions.pipe(Effect.ensuring(stopOwnedProcesses));
+      // A refused account re-login must leave the running conversation alive.
+      yield* stopSessions;
+      yield* stopOwnedProcesses;
       const signedIn = yield* Effect.scoped(
         Effect.gen(function* () {
           const login = yield* (

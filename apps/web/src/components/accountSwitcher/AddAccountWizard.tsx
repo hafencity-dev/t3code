@@ -1,3 +1,4 @@
+import { m } from "~/i18n/messages";
 import { RegistryContext } from "@effect/atom-react";
 import {
   isAtomCommandInterrupted,
@@ -18,6 +19,7 @@ import {
   InfoIcon,
   TriangleAlertIcon,
 } from "lucide-react";
+import { T, msg, useGT } from "gt-react";
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { ensureLocalApi } from "../../localApi";
@@ -86,8 +88,8 @@ function openSignInPage(url: string) {
     .catch(() => {
       toastManager.add({
         type: "error",
-        title: "Couldn't open the sign-in page",
-        description: "Copy the link into your browser instead.",
+        title: m(msg`Couldn't open the sign-in page`),
+        description: m(msg`Copy the link into your browser instead.`),
       });
     });
 }
@@ -115,13 +117,14 @@ function Step({ index, children }: { index: number; children: ReactNode }) {
 }
 
 function LinkActions({ url }: { url: string }) {
+  const gt = useGT();
   return (
     <div className="flex flex-wrap gap-2">
       <Button size="sm" onClick={() => openSignInPage(url)}>
         <ExternalLinkIcon />
-        Open sign-in page
+        <T>Open sign-in page</T>
       </Button>
-      <CopyAction value={url} label="Copy link" />
+      <CopyAction value={url} label={gt`Copy link`} />
     </div>
   );
 }
@@ -150,6 +153,7 @@ export function AddAccountWizard({
   onSwitchStart?: (accountId: ProviderAccountId) => void;
   onSwitchEnd?: (accountId: ProviderAccountId) => void;
 }) {
+  const gt = useGT();
   const driver = group.driver;
   const provider = ACCOUNT_DRIVER_LABELS[driver];
   const relogin = account !== undefined;
@@ -244,8 +248,8 @@ export function AddAccountWizard({
       const error = squashAtomCommandFailure(result);
       toastManager.add({
         type: "error",
-        title: "Couldn't submit the code",
-        description: error instanceof Error ? error.message : "Please try again.",
+        title: gt`Couldn't submit the code`,
+        description: error instanceof Error ? error.message : gt`Please try again.`,
       });
     }
   };
@@ -260,7 +264,11 @@ export function AddAccountWizard({
     : undefined;
   const finalLabel =
     account?.label ?? saved?.label ?? (name.trim() || completed?.email || provider);
-  const title = relogin ? `Sign in to ${account.label} again` : `Add a ${provider} account`;
+  const title = relogin
+    ? `Sign in to ${account.label} again`
+    : driver === "antigravity"
+      ? gt`Add an Antigravity account`
+      : `Add a ${provider} account`;
   const description = relogin
     ? `${account.email ? `Sign in as ${account.email}. Signing in with an account that is already saved under another name is rejected.` : `Sign in with the account saved as ${account.label}.`}${account.active && group.switchMode === "hot" ? " Running sessions pick up the new login from their next request." : ""}`
     : `Sign in with another ${provider} account. Its login is stored on ${deviceLabel}.`;
@@ -288,28 +296,38 @@ export function AddAccountWizard({
               }}
             >
               <div className="grid gap-1.5">
-                <Label htmlFor={nameId}>Name</Label>
+                <Label htmlFor={nameId}>
+                  <T>Name</T>
+                </Label>
                 <Input
                   id={nameId}
                   autoFocus
-                  placeholder="e.g. Work"
+                  placeholder={gt`e.g. Work`}
                   maxLength={40}
                   value={name}
                   onChange={(changeEvent) => setName(changeEvent.target.value)}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Shown in the account list. Leave empty to use the email address.
+                  {driver === "antigravity"
+                    ? gt`Give this account a name so you can recognize it when Google does not return an email address.`
+                    : gt`Shown in the account list. Leave empty to use the email address.`}
                 </p>
               </div>
               <Alert variant="info">
                 <InfoIcon />
-                <AlertDescription>{BROWSER_HINT[driver]}</AlertDescription>
+                <AlertDescription>
+                  {driver === "antigravity"
+                    ? gt`Choose the personal Google account you want to add on the Google sign-in page.`
+                    : BROWSER_HINT[driver]}
+                </AlertDescription>
               </Alert>
             </form>
           ) : failed ? (
             <Alert variant="error">
               <TriangleAlertIcon />
-              <AlertTitle>Sign-in didn't finish</AlertTitle>
+              <AlertTitle>
+                <T>Sign-in didn't finish</T>
+              </AlertTitle>
               <AlertDescription>{failed}</AlertDescription>
             </Alert>
           ) : completed ? (
@@ -317,16 +335,18 @@ export function AddAccountWizard({
               <CheckCircle2Icon aria-hidden className="mt-0.5 size-5 shrink-0 text-success" />
               <div className="grid gap-1">
                 <p className="text-sm font-medium">
-                  {relogin ? `${finalLabel} is signed in again.` : `${finalLabel} is ready`}
+                  {relogin
+                    ? gt`${{ finalLabel }} is signed in again.`
+                    : gt`${{ finalLabel }} is ready`}
                 </p>
                 {completed.email ? (
-                  <p className="text-sm text-muted-foreground">Signed in as {completed.email}.</p>
+                  <p className="text-sm text-muted-foreground">{gt`Signed in as ${{ email: completed.email }}.`}</p>
                 ) : null}
                 {relogin ? null : (
                   <p className="text-sm text-muted-foreground">
                     {group.switchMode === "hot"
-                      ? "Switch now to use it from the next request. Running sessions keep going."
-                      : "Switching restarts Codex."}
+                      ? gt`Switch now to use it from the next request. Running sessions keep going.`
+                      : gt`Switching restarts ${{ provider }}.`}
                   </p>
                 )}
               </div>
@@ -334,7 +354,7 @@ export function AddAccountWizard({
           ) : !link ? (
             <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
               <Spinner size="sm" />
-              {view.kind === "verifying" ? "Checking the account…" : "Getting a sign-in link…"}
+              {view.kind === "verifying" ? gt`Checking the account…` : gt`Getting a sign-in link…`}
             </p>
           ) : (
             <div className="grid gap-4">
@@ -343,7 +363,7 @@ export function AddAccountWizard({
                   {link._tag === "deviceCode" ? (
                     <div className="flex items-center justify-between rounded-lg border bg-muted/40 p-4">
                       <code className="font-mono text-2xl tracking-widest">{link.userCode}</code>
-                      <CopyAction value={link.userCode} label="Copy code" iconOnly />
+                      <CopyAction value={link.userCode} label={gt`Copy code`} iconOnly />
                     </div>
                   ) : null}
                   <ol className="grid gap-4">
@@ -351,7 +371,7 @@ export function AddAccountWizard({
                       <p className="font-medium">
                         {link._tag === "deviceCode" ? (
                           <>
-                            Open{" "}
+                            <T>Open</T>{" "}
                             <a
                               className="underline underline-offset-2"
                               href={link.url}
@@ -366,7 +386,7 @@ export function AddAccountWizard({
                             </a>
                           </>
                         ) : (
-                          "Open the sign-in page"
+                          gt`Open the sign-in page`
                         )}
                       </p>
                       <LinkActions url={link.url} />
@@ -375,10 +395,16 @@ export function AddAccountWizard({
                     {link._tag === "browser" ? (
                       <>
                         <Step index={2}>
-                          <p>Sign in with the account you want to add.</p>
+                          <p>
+                            <T>Sign in with the account you want to add.</T>
+                          </p>
                         </Step>
                         <Step index={3}>
-                          <p className="font-medium">Paste the code shown after sign-in</p>
+                          <p className="font-medium">
+                            {driver === "antigravity"
+                              ? gt`Paste the code or the complete URL from Google’s confirmation page.`
+                              : gt`Paste the code shown after sign-in`}
+                          </p>
                           <form
                             onSubmit={(submitEvent) => {
                               submitEvent.preventDefault();
@@ -387,8 +413,10 @@ export function AddAccountWizard({
                           >
                             <InputGroup>
                               <InputGroupInput
-                                aria-label="Sign-in code"
-                                placeholder="Paste code"
+                                aria-label={gt`Sign-in code`}
+                                placeholder={
+                                  driver === "antigravity" ? gt`Paste code or URL` : gt`Paste code`
+                                }
                                 value={code}
                                 disabled={submitting || verifying}
                                 onChange={(changeEvent) => setCode(changeEvent.target.value)}
@@ -400,7 +428,7 @@ export function AddAccountWizard({
                                   disabled={!code.trim() || !loginId || submitting || verifying}
                                 >
                                   {submitting ? <Spinner /> : null}
-                                  Confirm
+                                  <T>Confirm</T>
                                 </Button>
                               </InputGroupAddon>
                             </InputGroup>
@@ -409,27 +437,29 @@ export function AddAccountWizard({
                       </>
                     ) : (
                       <Step index={2}>
-                        <p>Enter the code above and approve the sign-in.</p>
+                        <p>
+                          <T>Enter the code above and approve the sign-in.</T>
+                        </p>
                       </Step>
                     )}
                   </ol>
                 </div>
                 <div className="hidden shrink-0 sm:block">
-                  <QRCodeSvg value={link.url} size={112} title="Sign-in link" />
+                  <QRCodeSvg value={link.url} size={112} title={gt`Sign-in link`} />
                 </div>
               </div>
               <p className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
                 {verifying ? (
                   <>
                     <Spinner size="xs" />
-                    Checking the account…
+                    <T>Checking the account…</T>
                   </>
                 ) : (
                   <>
                     <ClockIcon aria-hidden className="size-3.5" />
                     {link._tag === "browser"
-                      ? "Waiting for the code…"
-                      : "Waiting for you to approve in the browser…"}
+                      ? gt`Waiting for the code…`
+                      : gt`Waiting for you to approve in the browser…`}
                   </>
                 )}
               </p>
@@ -441,11 +471,12 @@ export function AddAccountWizard({
             relogin ? (
               <>
                 <Button variant="outline" onClick={close}>
-                  Done
+                  <T>Done</T>
                 </Button>
                 {canSwitch ? (
                   <SwitchAccountAction
                     environmentId={environmentId}
+                    driver={group.driver}
                     switchMode={group.switchMode}
                     accountId={completed.accountId}
                     label={finalLabel}
@@ -454,18 +485,19 @@ export function AddAccountWizard({
                     {...(onSwitchStart ? { onStart: onSwitchStart } : {})}
                     {...(onSwitchEnd ? { onEnd: onSwitchEnd } : {})}
                   >
-                    {`Switch to ${finalLabel}`}
+                    {gt`Switch to ${{ finalLabel }}`}
                   </SwitchAccountAction>
                 ) : null}
               </>
             ) : (
               <>
                 <Button variant="outline" onClick={close}>
-                  Keep {active?.label ?? "current account"}
+                  {active ? gt`Keep ${{ label: active.label }}` : gt`Keep current account`}
                 </Button>
                 {canSwitch ? (
                   <SwitchAccountAction
                     environmentId={environmentId}
+                    driver={group.driver}
                     switchMode={group.switchMode}
                     accountId={completed.accountId}
                     label={finalLabel}
@@ -474,7 +506,7 @@ export function AddAccountWizard({
                     {...(onSwitchStart ? { onStart: onSwitchStart } : {})}
                     {...(onSwitchEnd ? { onEnd: onSwitchEnd } : {})}
                   >
-                    {`Switch to ${finalLabel}`}
+                    {gt`Switch to ${{ finalLabel }}`}
                   </SwitchAccountAction>
                 ) : null}
               </>
@@ -482,22 +514,24 @@ export function AddAccountWizard({
           ) : failed ? (
             <>
               <Button variant="outline" onClick={close}>
-                Cancel
+                <T>Cancel</T>
               </Button>
-              <Button onClick={start}>Try again</Button>
+              <Button onClick={start}>
+                <T>Try again</T>
+              </Button>
             </>
           ) : view.kind === "name" ? (
             <>
               <Button variant="outline" onClick={close}>
-                Cancel
+                <T>Cancel</T>
               </Button>
               <Button type="submit" form={`${nameId}-form`}>
-                Start sign-in
+                <T>Start sign-in</T>
               </Button>
             </>
           ) : (
             <Button variant="outline" onClick={close}>
-              Cancel
+              <T>Cancel</T>
             </Button>
           )}
         </WizardFooter>

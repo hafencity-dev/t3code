@@ -44,6 +44,25 @@ describe("ProviderAccountActivityLog", () => {
     expect(claude.entries.map((entry) => entry.labels.account)).toEqual(["second", "first"]);
   });
 
+  it("filters Antigravity before paginating for older clients", async () => {
+    const log = createProviderAccountActivityLog({ stateDir });
+    await log.append(removed("older"), 1_000);
+    await log.append({ ...removed("google"), driver: "antigravity" }, 2_000);
+    await log.append(removed("recent"), 3_000);
+    const first = await log.read({ limit: 1, includeAntigravity: false });
+    expect(first.entries.map((entry) => entry.labels.account)).toEqual(["recent"]);
+    expect(
+      (
+        await log.read({ limit: 1, before: first.nextCursor!, includeAntigravity: false })
+      ).entries.map((entry) => entry.labels.account),
+    ).toEqual(["older"]);
+    expect(
+      (await log.read({ driver: "antigravity", includeAntigravity: true })).entries.map(
+        (entry) => entry.labels.account,
+      ),
+    ).toEqual(["google"]);
+  });
+
   it("pages with a cursor, even after the cursor's own entry was trimmed", async () => {
     const log = createProviderAccountActivityLog({ stateDir });
     for (let index = 0; index < 5; index++) await log.append(removed(`a${index}`), index);

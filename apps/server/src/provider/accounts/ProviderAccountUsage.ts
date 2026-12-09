@@ -1,6 +1,7 @@
 // fork: provider accounts
 import * as Schema from "effect/Schema";
 import {
+  type AntigravityQuotaPool,
   ProviderAccountError,
   ClaudeSettings,
   CodexSettings,
@@ -203,11 +204,13 @@ export function storedUsageStaleness(
   usage: Pick<AccountUsage, "checkedAt" | "usage">,
   now: number,
   includeFableUsage = false,
+  antigravityQuotaPool?: AntigravityQuotaPool,
 ) {
   return inactiveUsageStaleness(
     { checkedAt: usage.checkedAt, windows: usage.usage?.windows ?? [] },
     now,
     includeFableUsage,
+    antigravityQuotaPool,
   );
 }
 const MANUAL_FLOOR_MS = 60_000;
@@ -257,10 +260,11 @@ export const makeAccountUsageCache = <E, R>(dependencies: {
     now: number,
     force = false,
     includeFableUsage = false,
+    antigravityQuotaPool?: AntigravityQuotaPool,
   ) => {
     const staleness =
       !force && prior && (prior.usage || prior.status === "signedOut") && !prior.lastFailureKind
-        ? storedUsageStaleness(prior, now, includeFableUsage)
+        ? storedUsageStaleness(prior, now, includeFableUsage, antigravityQuotaPool)
         : undefined;
     return Math.max(
       prior?.lastFailureKind ? (prior.nextAllowedAt ?? 0) : 0,
@@ -273,14 +277,20 @@ export const makeAccountUsageCache = <E, R>(dependencies: {
     now: number,
     previous?: AccountUsage,
     force = false,
+    antigravityQuotaPool?: AntigravityQuotaPool,
   ) =>
     Math.max(
-      accountAt(newest(cache.get(id), previous), now, force),
+      accountAt(newest(cache.get(id), previous), now, force, false, antigravityQuotaPool),
       budgetAt(now),
       pendingUntil.get(id) ?? 0,
     );
-  const canProbe = (id: ProviderAccountId, now: number, previous?: AccountUsage, force = false) =>
-    !pending.has(id) && now >= nextAllowedAt(id, now, previous, force);
+  const canProbe = (
+    id: ProviderAccountId,
+    now: number,
+    previous?: AccountUsage,
+    force = false,
+    antigravityQuotaPool?: AntigravityQuotaPool,
+  ) => !pending.has(id) && now >= nextAllowedAt(id, now, previous, force, antigravityQuotaPool);
 
   /** `measured` is true only when this call produced (or joined) a new successful measurement. */
   const refreshMeasured = Effect.fn("providerAccounts.refreshCachedUsage")(function* (input: {
@@ -289,6 +299,7 @@ export const makeAccountUsageCache = <E, R>(dependencies: {
     readonly previous?: AccountUsage;
     readonly force?: boolean;
     readonly includeFableUsage?: boolean;
+    readonly antigravityQuotaPool?: AntigravityQuotaPool | undefined;
   }) {
     if (input.active && !dependencies.allowActive)
       return { usage: input.previous, measured: false };
@@ -300,7 +311,11 @@ export const makeAccountUsageCache = <E, R>(dependencies: {
         if (inFlight) return { effect: inFlight, probing: true };
         const now = yield* Clock.currentTimeMillis;
         if (
-          now < Math.max(accountAt(prior, now, input.force, input.includeFableUsage), budgetAt(now))
+          now <
+          Math.max(
+            accountAt(prior, now, input.force, input.includeFableUsage, input.antigravityQuotaPool),
+            budgetAt(now),
+          )
         )
           return { effect: Effect.succeed(prior), probing: false };
         // Reserve the attempt before releasing the admission lock, not after the probe finishes.
