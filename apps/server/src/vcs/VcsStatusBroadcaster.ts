@@ -16,6 +16,7 @@ import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
+import * as References from "effect/References";
 import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -35,6 +36,7 @@ import type {
 import { DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL } from "@t3tools/contracts";
 import { mergeGitStatusParts } from "@t3tools/shared/git";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
+import { routineSpan, withoutRoutineSpans } from "@t3tools/shared/observability";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
@@ -50,6 +52,8 @@ import { VcsAutomaticFetchInterval } from "./VcsAutomaticFetchInterval.ts";
 
 const VCS_STATUS_REFRESH_FAILURE_BASE_DELAY = Duration.seconds(30);
 const VCS_STATUS_REFRESH_FAILURE_MAX_DELAY = Duration.minutes(15);
+// Polls that publish nothing back off up to this; any published change resumes the interval.
+const VCS_STATUS_IDLE_POLL_MAX_DELAY = Duration.minutes(5);
 const VCS_STATUS_CACHE_CAPACITY = 256;
 const MAX_FAILURE_DIAGNOSTIC_VALUES = 8;
 // A held index.lock fails the read, and its removal moves no HEAD to trigger another.
@@ -403,8 +407,17 @@ export const make = Effect.gen(function* () {
     (pubsub) => PubSub.shutdown(pubsub),
   );
   let statusRevision = 0;
+  // Per polled cwd, bumped on every published change so an idle poller can tell nothing moved.
+  const pollerActivity = new Map<string, { changes: number }>();
+  const noteActivity = (cwd: string) => {
+    const activity = pollerActivity.get(cwd);
+    if (activity) activity.changes += 1;
+  };
   const publishChange = (cwd: string, event: VcsStatusStreamEvent) =>
-    PubSub.publish(changesPubSub, { cwd, revision: ++statusRevision, event });
+    Effect.suspend(() => {
+      noteActivity(cwd);
+      return PubSub.publish(changesPubSub, { cwd, revision: ++statusRevision, event });
+    });
   const branchChangesPubSub = yield* Effect.acquireRelease(
     PubSub.unbounded<{
       readonly cwd: string;
@@ -443,6 +456,7 @@ export const make = Effect.gen(function* () {
     }
     const revision = ++branchRevision;
     branches.set(cwd, { refName, isRepo, revision, observation });
+    noteActivity(cwd);
     yield* PubSub.publish(branchChangesPubSub, { cwd, refName, isRepo, revision });
   });
   const localRefreshLocks = yield* KeyedLock.make<string>();
@@ -964,7 +978,9 @@ export const make = Effect.gen(function* () {
         return null;
 
       pullAttempted = true;
-      yield* workflow.pullCurrentBranch(cwd).pipe(Effect.ensuring(notifyMutation(cwd)));
+      yield* withoutRoutineSpans(workflow.pullCurrentBranch(cwd)).pipe(
+        Effect.ensuring(notifyMutation(cwd)),
+      );
       yield* workflow.invalidateStatus(cwd);
       yield* refreshLocalStatusCore(cwd);
       const { remote: refreshedRemote } = yield* readRemoteStatus(cwd, { refreshUpstream: false });
@@ -1135,6 +1151,11 @@ export const make = Effect.gen(function* () {
     const nextDelayRef = yield* Ref.make<Duration.Duration | null>(null);
     const refreshRequiredRef = yield* Ref.make(false);
 
+    const activity = { changes: 0 };
+    pollerActivity.set(cwd, activity);
+    let lastActivity = 0;
+    let idleStreak = 0;
+    let ticks = 0;
     return yield* Effect.forever(
       Effect.gen(function* () {
         const configuredInterval = yield* automaticFetchInterval;
@@ -1153,6 +1174,19 @@ export const make = Effect.gen(function* () {
           return;
         }
 
+        ticks++;
+        const maxTicks = Math.max(
+          1,
+          Math.floor(
+            Duration.toMillis(VCS_STATUS_IDLE_POLL_MAX_DELAY) / Duration.toMillis(activeInterval),
+          ),
+        );
+        if (
+          !refreshRequired &&
+          lastActivity === activity.changes &&
+          ticks < Math.min(2 ** idleStreak, maxTicks)
+        )
+          return;
         const demandCwds = yield* Ref.get(demandCwdsRef);
         const shouldRun =
           refreshRequired ||
@@ -1175,6 +1209,12 @@ export const make = Effect.gen(function* () {
           policyCwds: [...demandCwds.keys()],
           inputsAtLocalRead: inputsAtLocalReadRef,
         }).pipe(Effect.exit);
+        ticks = 0;
+        idleStreak =
+          Exit.isSuccess(exit) && exit.value && lastActivity === activity.changes
+            ? Math.min(idleStreak + 1, 30)
+            : 0;
+        lastActivity = activity.changes;
         if (Exit.isSuccess(exit)) {
           yield* Ref.set(nextDelayRef, activeInterval);
           if (exit.value) {
@@ -1208,6 +1248,16 @@ export const make = Effect.gen(function* () {
           nextDelayMs: Duration.toMillis(failureDelay),
         });
       }),
+    ).pipe(
+      Effect.updateService(References.TracerSpanAnnotations, (annotations) => ({
+        ...annotations,
+        ...routineSpan,
+      })),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (pollerActivity.get(cwd) === activity) pollerActivity.delete(cwd);
+        }),
+      ),
     );
   });
 

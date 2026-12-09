@@ -406,7 +406,8 @@ const psCommandsByPid = (raw: string): ReadonlyMap<number, string> => {
 /**
  * A listener with an agent thread in its environment. An agent CLI is spawned directly by this
  * server or its Linux process launcher and has that environment too, but its own ports are not
- * servers it started.
+ * servers it started. Agents run each command as a process group of its own, so a process left in
+ * the CLI's group, such as a stdio MCP server it launched, is the CLI's own as well.
  */
 interface AgentListener {
   readonly threadId: ThreadId;
@@ -421,15 +422,28 @@ const isServerSpawnedChild = (
   parentPid !== null &&
   (parentPid === serverPid || (launcherPid !== undefined && parentPid === launcherPid));
 
-/** Reads the parent pid from `/proc/<pid>/stat`, whose command field can hold spaces. */
-const parseProcStatParent = (raw: string): number | null => {
-  const parent = Number(
-    raw
-      .slice(raw.lastIndexOf(")") + 1)
-      .trim()
-      .split(" ")[1],
-  );
-  return Number.isInteger(parent) ? parent : null;
+/**
+ * Reads the parent pid and process group from `/proc/<pid>/stat`, whose command field can hold
+ * spaces.
+ */
+const parseProcStat = (raw: string): { readonly parent: number; readonly group: number } | null => {
+  const [, parent, group] = raw
+    .slice(raw.lastIndexOf(")") + 1)
+    .trim()
+    .split(" ")
+    .map(Number);
+  return Number.isInteger(parent) && Number.isInteger(group)
+    ? { parent: parent!, group: group! }
+    : null;
+};
+
+const parsePsParents = (raw: string): ReadonlyMap<number, number> => {
+  const parents = new Map<number, number>();
+  for (const line of raw.split("\n")) {
+    const match = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
+    if (match) parents.set(Number(match[1]), Number(match[2]));
+  }
+  return parents;
 };
 
 const windowsAgentListeners = (
@@ -601,7 +615,7 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
   ) {
     // macOS ps appends the environment to argv. Exclude argv so a shell script containing
     // an assignment cannot claim a listener or look like it inherited a command.
-    const args = ["-ww", "-o", "pid=,ppid=,command=", "-p", pids.join(",")];
+    const args = ["-ww", "-o", "pid=,ppid=,pgid=,command=", "-p", pids.join(",")];
     const read = (psArgs: ReadonlyArray<string>) =>
       processRunner
         .run({
@@ -616,16 +630,17 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
     });
     const environments = new Map<
       number,
-      { command: string; parent: number; environment: string }
+      { command: string; parent: number; group: number; environment: string }
     >();
     for (const [pid, command] of commands) {
       const full = withEnvironment.get(pid);
       if (full === command || full?.startsWith(`${command} `)) {
-        const match = /^\s*(\d+)\s+(.*)$/.exec(command);
+        const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(command);
         if (match)
           environments.set(pid, {
             parent: Number(match[1]),
-            command: match[2]!,
+            group: Number(match[2]),
+            command: match[3]!,
             environment: full.slice(command.length),
           });
       }
@@ -650,14 +665,69 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
         Effect.orElseSucceed(() => false),
       );
       if (isDevTools) return [pid, null] as const;
-      const parent = yield* fileSystem.readFileString(`/proc/${pid}/stat`).pipe(
-        Effect.map(parseProcStatParent),
-        Effect.orElseSucceed(() => null),
-      );
+      const readStat = (statPid: number) =>
+        fileSystem.readFileString(`/proc/${statPid}/stat`).pipe(
+          Effect.map(parseProcStat),
+          Effect.orElseSucceed(() => null),
+        );
+      const stat = yield* readStat(pid);
+      const leader = stat === null || stat.group === pid ? stat : yield* readStat(stat.group);
       return [
         pid,
-        { threadId, isAgentCli: isServerSpawnedChild(parent, process.pid, launcherPid) },
+        {
+          threadId,
+          isAgentCli:
+            isServerSpawnedChild(stat?.parent ?? null, process.pid, launcherPid) ||
+            isServerSpawnedChild(leader?.parent ?? null, process.pid, launcherPid),
+        },
       ] as const;
+    });
+    const readPsListeners = Effect.fnUntraced(function* () {
+      const ps = (args: ReadonlyArray<string>) =>
+        processRunner.run({
+          command: "ps",
+          args,
+          timeout: Duration.millis(PS_TIMEOUT_MS),
+          maxOutputBytes: PS_MAX_OUTPUT_BYTES,
+        });
+      const environments = yield* readPsEnvironments(unread);
+      const rows = new Map(
+        [...environments].map(([pid, row]) => {
+          const value = AGENT_THREAD_ASSIGNMENT.exec(row.environment)?.[1];
+          const threadId =
+            value && !DEVTOOLS_PORT_ARGUMENT.test(row.command) ? ThreadId.make(value) : null;
+          return [pid, { parent: row.parent, group: row.group, threadId }] as const;
+        }),
+      );
+      const leaders = [
+        ...new Set(
+          [...rows.values()].flatMap(({ group, threadId }) =>
+            threadId === null || rows.has(group) ? [] : [group],
+          ),
+        ),
+      ];
+      const leaderParents =
+        leaders.length === 0
+          ? new Map<number, number>()
+          : yield* ps(["-o", "pid=,ppid=", "-p", leaders.join(",")]).pipe(
+              Effect.map((result) => parsePsParents(result.stdout)),
+              Effect.orElseSucceed(() => new Map<number, number>()),
+            );
+      const leaderParent = (group: number) =>
+        rows.get(group)?.parent ?? leaderParents.get(group) ?? null;
+      return new Map<number, AgentListener | null>(
+        [...rows].map(([pid, { parent, group, threadId }]) => [
+          pid,
+          threadId === null
+            ? null
+            : {
+                threadId,
+                isAgentCli:
+                  isServerSpawnedChild(parent, process.pid, launcherPid) ||
+                  isServerSpawnedChild(leaderParent(group), process.pid, launcherPid),
+              },
+        ]),
+      );
     });
     const readWindowsListeners = WindowsProcessEnvironment.queryWindowsProcessEnvironments(
       processRunner,
@@ -682,30 +752,10 @@ export const make = Effect.gen(function* PortDiscoveryMake() {
           ? new Map(yield* Effect.forEach(unread, readProcListener, { concurrency: 16 }))
           : hostPlatform === "win32"
             ? yield* readWindowsListeners
-            : yield* readPsEnvironments(unread).pipe(
-                Effect.map(
-                  (rows) =>
-                    new Map(
-                      [...rows].map(([pid, row]) => {
-                        const value = AGENT_THREAD_ASSIGNMENT.exec(row.environment)?.[1];
-                        const listener =
-                          value && !DEVTOOLS_PORT_ARGUMENT.test(row.command)
-                            ? {
-                                threadId: ThreadId.make(value),
-                                isAgentCli: isServerSpawnedChild(
-                                  row.parent,
-                                  process.pid,
-                                  launcherPid,
-                                ),
-                              }
-                            : null;
-                        return [pid, listener] as const;
-                      }),
-                    ),
-                ),
+            : yield* readPsListeners().pipe(
                 Effect.orElseSucceed(() => {
                   agentScanPending = true;
-                  return new Map();
+                  return new Map<number, AgentListener | null>();
                 }),
               );
     const next = new Map<number, AgentListener | null>();
