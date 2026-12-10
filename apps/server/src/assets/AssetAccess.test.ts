@@ -1217,13 +1217,21 @@ describe("AssetAccess", () => {
       const path = yield* Path.Path;
       const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-asset-deep-" });
       const directory = path.join(root, ...Array.from({ length: 16 }, () => "d".repeat(200)));
-      yield* fileSystem.makeDirectory(directory, { recursive: true });
       const filePath = path.join(directory, "diagram.png");
-      yield* fileSystem.writeFileString(filePath, "png bytes");
+      const fixture = path.join(root, "diagram.png");
+      yield* fileSystem.writeFileString(fixture, "png bytes");
       const input = yield* decodeCreateUrlInput({
         resource: { _tag: "workspace-file", threadId: "thread-1", path: filePath },
       });
-      const result = yield* issueAssetUrl({ ...input, workspaceRoot: root });
+      // macOS cannot create the full contract-length path. Resolve it to the real fixture for I/O.
+      const result = yield* issueAssetUrl({ ...input, workspaceRoot: root }).pipe(
+        Effect.provideService(FileSystem.FileSystem, {
+          ...fileSystem,
+          realPath: (requested) =>
+            fileSystem.realPath(requested === filePath ? fixture : requested),
+        }),
+      );
+      expect(result.relativeUrl.length).toBeGreaterThan(4096);
       yield* decodeCreateUrlResult(result);
     }).pipe(Effect.provide(layerTest)),
   );
