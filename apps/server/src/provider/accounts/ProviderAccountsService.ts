@@ -4,6 +4,7 @@
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import * as Digest from "effect/crypto/Digest";
+import { antigravityUsageNeedsSignIn } from "../antigravityUsageLimits.ts";
 import { resolveAntigravityInstanceDirectories } from "../antigravityAuthSupport.ts";
 import { antigravityAccountContinuationKey } from "./AntigravityAccountHome.ts";
 import { defaultProviderContinuationIdentity } from "@t3tools/provider-core/server/driver";
@@ -252,7 +253,10 @@ function accountFromEntry(
     label: entry.label,
     kind: entry.kind,
     active,
-    status,
+    status:
+      entry.driver === "antigravity" && status === "ready" && antigravityUsageNeedsSignIn(usage)
+        ? "signedOut"
+        : status,
     ...(email ? { email } : {}),
     ...(plan ? { plan } : {}),
     ...(usage ? { usage } : {}),
@@ -775,6 +779,21 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
         const usageAllowed =
           driver !== "antigravity" ||
           (google?.accountProfiles ? yield* google.accountProfiles.canReadUsage : false);
+        const googleProfiles = google?.accountProfiles;
+        const missingPrivateLogins = googleProfiles
+          ? new Set(
+              yield* Effect.filter(
+                state.accounts.filter(
+                  (entry) => entry.homePath !== "" && entry.status !== "pending",
+                ),
+                (entry) =>
+                  googleProfiles
+                    .hasPrivateCredential(entry.homePath)
+                    .pipe(Effect.map((present) => !present)),
+                { concurrency: 4 },
+              ),
+            )
+          : undefined;
         const quotaPool =
           driver === "antigravity" ? (automatic.antigravityQuotaPool ?? "gemini") : undefined;
         const automaticState = autoSwitch?.getState(driver);
@@ -911,6 +930,10 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
                 }
               : undefined,
           );
+          if (missingPrivateLogins?.has(entry)) {
+            const { usage: _oldUsage, usageRefresh: _oldRefresh, ...signedOut } = account;
+            return { ...signedOut, status: "signedOut" as const };
+          }
           if (!usageAllowed)
             return {
               ...account,
@@ -1160,9 +1183,7 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
           () => new ProviderAccountError({ message: "Could not read Antigravity usage." }),
         ),
       );
-    const signedOut =
-      usage.unavailable?.reason === "unsupported" &&
-      usage.unavailable.message === "Sign in with Google to see Antigravity limits.";
+    const signedOut = antigravityUsageNeedsSignIn(usage);
     return {
       checkedAt: usage.checkedAt,
       usage,
@@ -1735,6 +1756,16 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
     state: Effect.Success<ReturnType<typeof groupState>>,
   ) {
     const registry = yield* registryEffect;
+    if (entry.driver === "antigravity" && entry.homePath !== "") {
+      const instance = yield* instances.getInstance(agyId);
+      if (
+        !instance?.accountProfiles ||
+        !(yield* instance.accountProfiles.hasPrivateCredential(entry.homePath))
+      )
+        return yield* new ProviderAccountError({
+          message: "Sign in to this saved Google account again before switching.",
+        });
+    }
     if (entry.driver === "claudeAgent") {
       if (login.isBusy(state.activeAccountId))
         return yield* new ProviderAccountError({

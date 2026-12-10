@@ -198,16 +198,33 @@ function quoteBrowserArgument(value: string): string {
   return `'${value.replaceAll("'", `'"'"'`)}'`;
 }
 
+function antigravityBaseEnvironment(
+  base: NodeJS.ProcessEnv,
+  forceFile: boolean,
+  privateHome = false,
+) {
+  const environment: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(base)) {
+    const name = key.toUpperCase();
+    // Windows folds env key casing. No inherited alias may override the selected storage policy.
+    if (
+      removedEnvironmentKeys.has(name) ||
+      (forceFile && name === "AGY_CLI_FORCE_FILE_TOKEN_STORAGE") ||
+      (privateHome && (name === "HOME" || name === "USERPROFILE"))
+    )
+      continue;
+    environment[key] = value;
+  }
+  if (forceFile) environment.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = "1";
+  return environment;
+}
+
 function antigravityEnvironment(
   profile: AntigravityProfile,
   baseEnv: NodeJS.ProcessEnv,
   auth: AntigravityAuthConfig,
+  forceFile = false,
 ) {
-  const environment: NodeJS.ProcessEnv = {};
-  for (const [key, value] of Object.entries(baseEnv)) {
-    // Windows treats environment keys as case-insensitive. Remove aliases too.
-    if (!removedEnvironmentKeys.has(key.toUpperCase())) environment[key] = value;
-  }
   // Put the GCP pair in settings.json because GOOGLE_API_KEY takes precedence in the environment.
   const credential =
     auth.authMethod === "gemini-api-key" && auth.apiKey
@@ -216,15 +233,14 @@ function antigravityEnvironment(
         ? { GOOGLE_API_KEY: auth.apiKey }
         : {};
   return {
-    ...environment,
+    ...antigravityBaseEnvironment(baseEnv, forceFile),
     ...credential,
     ...(profile.caBundlePath !== undefined &&
     baseEnv.SSL_CERT_FILE === undefined &&
     baseEnv.SSL_CERT_DIR === undefined
       ? { SSL_CERT_FILE: profile.caBundlePath }
       : {}),
-    // The 1.5 CLI ignores AGY_ACP_FORCE_FILE_STORAGE and keeps Google sign-ins in one OS keyring
-    // entry for every profile, unless it believes it runs over SSH. Sign-in then uses `--login`.
+    // Older CLIs use the SSH hint for file-backed sign-in. Newer CLIs honor the explicit storage flag.
     ...(auth.authMethod === "oauth-personal"
       ? { SSH_CONNECTION: baseEnv.SSH_CONNECTION || "127.0.0.1 0 127.0.0.1 0" }
       : {}),
@@ -275,20 +291,15 @@ export function antigravityUsageEnvironment(
   home: string | undefined,
   caBundlePath: string | undefined,
 ) {
-  const environment: NodeJS.ProcessEnv = {};
-  for (const [key, value] of Object.entries(baseEnv)) {
-    if (!removedEnvironmentKeys.has(key.toUpperCase())) environment[key] = value;
-  }
   return {
-    ...environment,
+    ...antigravityBaseEnvironment(baseEnv, home !== undefined, home !== undefined),
     ...(caBundlePath !== undefined &&
     baseEnv.SSL_CERT_FILE === undefined &&
     baseEnv.SSL_CERT_DIR === undefined
       ? { SSL_CERT_FILE: caBundlePath }
       : {}),
     ...(home === undefined ? {} : { HOME: home, USERPROFILE: home }),
-    // The session's storage hint, so the read uses the same store: a token file where the CLI
-    // honors the hint, else the keyring entry every profile shares.
+    // Older CLIs need the same SSH hint as the session to find file-backed tokens.
     SSH_CONNECTION: baseEnv.SSH_CONNECTION || "127.0.0.1 0 127.0.0.1 0",
     AGY_ACP_FORCE_FILE_STORAGE: "1",
     AGY_CLI_DISABLE_AUTO_UPDATE: "true",
@@ -583,6 +594,7 @@ export function buildAntigravityAcpSpawnInput(input: {
   readonly baseEnv?: NodeJS.ProcessEnv;
   readonly auth?: AntigravityAuthConfig;
   readonly logFile?: string | undefined;
+  readonly forceFileTokenStorage?: boolean;
 }): AcpSessionRuntime.AcpSpawnInput {
   return {
     command: input.installation.executablePath,
@@ -600,6 +612,7 @@ export function buildAntigravityAcpSpawnInput(input: {
       input.profile,
       input.baseEnv ?? process.env,
       input.auth ?? ANTIGRAVITY_PERSONAL_AUTH,
+      input.forceFileTokenStorage,
     ),
     extendEnv: false,
   };

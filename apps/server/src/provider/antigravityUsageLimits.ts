@@ -35,6 +35,8 @@ const ANTIGRAVITY_USAGE_MIN_VERSION = "1.5.22";
 
 const UPDATE_MESSAGE = `Update Antigravity to ${ANTIGRAVITY_USAGE_MIN_VERSION} or newer to see limits.`;
 const SIGN_IN_MESSAGE = "Sign in with Google to see Antigravity limits.";
+export const antigravityUsageNeedsSignIn = (usage: ServerProviderUsageLimits | undefined) =>
+  usage?.unavailable?.reason === "unsupported" && usage.unavailable.message === SIGN_IN_MESSAGE;
 const FAILED_MESSAGE = "Could not read Antigravity limits. Refresh provider status to retry.";
 
 // fork: surface throttle failures to the shared probe budget without returning CLI output.
@@ -121,6 +123,7 @@ function antigravityUsageOutputToLimits(
 
 export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(function* (input: {
   readonly profileDirectory: string;
+  readonly allowUserHomeFallback: boolean;
   readonly authMethod: AntigravitySettings["authMethod"];
   readonly environment: NodeJS.ProcessEnv;
   /** The executable sessions use, held for the duration of the read. */
@@ -156,7 +159,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     if (!hasToken) {
       yield* fs.remove(usageTokenPath, { force: true });
       // Personal sign-ins only: for Gemini Enterprise, agy reports buckets that ignore the shared quota pool.
-      if (input.authMethod !== "oauth-personal") {
+      if (input.authMethod !== "oauth-personal" || !input.allowUserHomeFallback) {
         return makeUnavailableUsageLimits({
           checkedAt,
           reason: "unsupported",

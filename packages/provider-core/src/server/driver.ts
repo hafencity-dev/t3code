@@ -81,6 +81,7 @@ export interface ProviderInstance {
   // fork: account switcher uses the provider's own authentication and quota readers.
   readonly accountProfiles?: {
     readonly canReadUsage: Effect.Effect<boolean>;
+    readonly hasPrivateCredential: (profile: string) => Effect.Effect<boolean>;
     readonly auth: (
       profile: string,
     ) => Effect.Effect<ProviderAuthController, ProviderSetupError, Scope.Scope>;

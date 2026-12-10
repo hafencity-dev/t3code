@@ -35,6 +35,10 @@ Rename an account, sign in to it again, or remove it from its **⋯** menu. Sign
 you repair an expired or signed-out login. The original login (**Default**) can't be removed. To
 remove the account in use, switch to another one first.
 
+On macOS, **Default** can use Antigravity's existing Keychain login. If another saved Google
+account asks you to sign in again after an update, open its **⋯ → Sign in again** menu and choose
+that account on Google's sign-in page. This saves a separate login for that profile.
+
 Use **Refresh usage** to check either the active account or a saved account. If a check fails,
 the last measured values stay visible with their original age. Refreshes share a request budget,
 and a rate-limit response pauses further checks until the displayed retry time; repeated clicks

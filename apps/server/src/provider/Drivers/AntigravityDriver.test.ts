@@ -118,9 +118,10 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
     readonly usageVersion?: string;
     /** stdout for `agy usage --json`; omitted, the stub rejects the subcommand. */
     readonly usageStdout?: string;
+    readonly loginWritesProfileToken?: boolean;
   } = {},
 ) {
-  const { usageStdout } = options;
+  const { usageStdout, loginWritesProfileToken } = options;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const config = yield* ServerConfig.ServerConfig;
@@ -161,6 +162,16 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
       executablePath,
       [
         "#!/bin/sh",
+        ...(loginWritesProfileToken === undefined
+          ? []
+          : [
+              'case " $* " in *" --login "*)',
+              '[ "$AGY_CLI_FORCE_FILE_TOKEN_STORAGE" = 1 ] || exit 9',
+              ...(loginWritesProfileToken
+                ? ['printf fixture > "$GEMINI_HOME/antigravity-acp/antigravity-oauth-token"']
+                : []),
+              "exit 0;; esac",
+            ]),
         usageStdout === undefined
           ? `if [ "$1" = "usage" ]; then echo 'Error: unexpected argument "usage".' >&2; exit 1; fi`
           : `if [ "$1" = "usage" ]; then printf '%s\\n' ${shellQuote(usageStdout)}; exit 0; fi`,
@@ -1400,6 +1411,17 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       if (!profiles) return yield* Effect.die("Missing Google profiles");
       expect((yield* profiles.usage(managed)).unavailable?.reason).toBe("unsupported");
       expect((yield* profiles.usage(h.profileDirectory)).windows[0]?.id).toBe("gemini-weekly");
+      const usageLaunches = () => h.launches.filter((launch) => launch.args[0] === "usage");
+      expect(usageLaunches()).toHaveLength(1);
+      expect(usageLaunches()[0]?.environment.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
+      expect((yield* usageLimitsMatching(h)).usageLimits?.unavailable?.reason).toBe("unsupported");
+      expect(usageLaunches()).toHaveLength(1);
+      // The original account can still be signed in through the device while a saved account is active.
+      yield* h.fs.remove(
+        path.join(h.profileDirectory, "antigravity-acp", "antigravity-oauth-token"),
+      );
+      expect((yield* profiles.usage(h.profileDirectory)).windows[0]?.id).toBe("gemini-weekly");
+      expect(usageLaunches().at(-1)?.environment.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBeUndefined();
       expect(yield* Effect.isFailure(profiles.usage(config.stateDir))).toBe(true);
       expect(yield* Effect.isFailure(profiles.auth(config.stateDir))).toBe(true);
       yield* h.refresh();
@@ -1412,8 +1434,82 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
           .filter((launch) => launch.agent && launch.args[0] === "acp")
           .map((launch) => launch.profileDirectory),
       ).toEqual([managed]);
+      expect(
+        h.launches.find((launch) => launch.args[0] === "acp")?.environment
+          .AGY_CLI_FORCE_FILE_TOKEN_STORAGE,
+      ).toBe("1");
       yield* h.assertClosed;
     }),
+  );
+
+  it.effect.skipIf(windowsHost)(
+    "requires a private token for both new and active saved-account sign-ins",
+    () =>
+      Effect.gen(function* () {
+        const config = yield* ServerConfig.ServerConfig;
+        const path = yield* Path.Path;
+        const root = path.join(config.stateDir, "fork", "provider-accounts", "antigravity");
+        for (const [id, writes, active] of [
+          ["1586d8d2-8eec-408d-8a7a-f407703832fd", false, false],
+          ["a8b6462e-011f-4932-98db-30f0615583aa", true, true],
+        ] as const) {
+          const profile = path.join(root, id);
+          const h = yield* makeHarness({
+            useDefaultInstance: true,
+            ...(active ? { config: { accountHomePath: profile } } : {}),
+            loginWritesProfileToken: writes,
+          });
+          const controller = yield* h.instance.accountProfiles!.auth(profile);
+          yield* controller.start("owner");
+          const done = yield* controller.subscribe("owner").pipe(
+            Stream.filter((state) => state.phase === "succeeded" || state.phase === "failed"),
+            Stream.runHead,
+          );
+          expect(done.valueOrUndefined?.phase).toBe(writes ? "succeeded" : "failed");
+          if (writes)
+            expect(
+              (yield* h.fs.stat(path.join(profile, "antigravity-acp", "antigravity-oauth-token")))
+                .mode & 0o777,
+            ).toBe(0o600);
+          else expect(done.valueOrUndefined?.message).toContain("sign in again");
+        }
+      }),
+  );
+
+  it.effect.skipIf(windowsHost)(
+    "uses the native Google login only for the original instance's quota",
+    () =>
+      Effect.gen(function* () {
+        for (const useDefaultInstance of [false, true]) {
+          const h = yield* makeHarness({
+            useDefaultInstance,
+            usageAccess: Effect.succeed(true),
+            usageVersion: "1.5.28",
+            usageStdout: JSON.stringify({
+              status: "SUCCESS",
+              command: {
+                name: "usage",
+                data: {
+                  groups: [
+                    {
+                      name: "Gemini",
+                      buckets: [{ id: "gemini-weekly", window: "weekly", remaining_fraction: 0.6 }],
+                    },
+                  ],
+                },
+              },
+            }),
+          });
+          const { usageLimits } = yield* usageLimitsMatching(h);
+          expect(usageLimits?.windows.map((window) => window.id)).toEqual(
+            useDefaultInstance ? ["gemini-weekly"] : [],
+          );
+          expect(h.launches.filter((launch) => launch.args[0] === "usage")).toHaveLength(
+            useDefaultInstance ? 1 : 0,
+          );
+          yield* h.assertClosed;
+        }
+      }),
   );
 
   it.effect.skipIf(windowsHost)("does not run agy usage when usage access is denied", () =>

@@ -387,6 +387,7 @@ describe("ProviderAccountsService", () => {
     "exposes personal Google accounts only to compatible clients and isolates profile usage across switches",
     () => {
       let running = true;
+      let hasPrivateCredential = true;
       let usageAllowed = true;
       const profiles: string[] = [];
       const group = (snapshot: ProviderAccountsSnapshot) =>
@@ -426,6 +427,22 @@ describe("ProviderAccountsService", () => {
           ).toBe(true);
           yield* refresh();
           expect(profiles).toHaveLength(2);
+          // An upgrade from a keychain-only saved login can leave both its ready flag and usage cached.
+          hasPrivateCredential = false;
+          const missing = group(yield* service.list()).accounts.find((a) => a.id === managed.id);
+          expect(missing?.status).toBe("signedOut");
+          expect(missing?.usage).toBeUndefined();
+          expect(
+            yield* service
+              .switchAccount({ accountId: managed.id, interruptRunning: true })
+              .pipe(Effect.flip),
+          ).toMatchObject({
+            _tag: "ProviderAccountError",
+            message: expect.stringContaining("Sign in"),
+          });
+          expect(group(yield* service.list()).activeAccountId).toBe(original.id);
+          expect(profiles).toHaveLength(2);
+          hasPrivateCredential = true;
           expect(
             yield* service.switchAccount({ accountId: managed.id }).pipe(Effect.flip),
           ).toMatchObject({
@@ -461,6 +478,7 @@ describe("ProviderAccountsService", () => {
           runningAntigravity: () => running,
           before: seedGoogleAccount,
           googleProfiles: {
+            hasPrivateCredential: () => Effect.sync(() => hasPrivateCredential),
             canReadUsage: Effect.sync(() => usageAllowed),
             auth: () => Effect.die("unexpected login"),
             usage: (profile) =>
@@ -543,6 +561,7 @@ describe("ProviderAccountsService", () => {
           before: seedGoogleAccount,
           providers: [native],
           googleProfiles: {
+            hasPrivateCredential: () => Effect.succeed(true),
             canReadUsage: Effect.succeed(true),
             auth: () => Effect.die("unexpected login"),
             usage: (profile) => Effect.succeed(limits(profile === seeded!.homePath ? 10 : 99)),
@@ -609,6 +628,7 @@ describe("ProviderAccountsService", () => {
       false,
       {
         googleProfiles: {
+          hasPrivateCredential: () => Effect.succeed(true),
           canReadUsage: Effect.succeed(true),
           auth: (path) =>
             Effect.gen(function* () {
