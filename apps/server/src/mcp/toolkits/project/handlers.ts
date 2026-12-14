@@ -1,3 +1,4 @@
+import * as ThreadOwnership from "../../../fork/profileOwnership/ThreadOwnership.ts"; // fork: host profiles
 import {
   CommandId,
   type EnvironmentId,
@@ -660,6 +661,7 @@ const launchesThread = McpToolAccess.startsThreads(
           ? {}
           : { workflowRun: input.workflowRun }),
       }).pipe(
+        ThreadOwnership.fromThread(caller?.id), // fork: independent agent root
         Effect.mapError((error) => {
           if (error._tag === "AttachmentClaimError") {
             return new OrchestratorMcpFailure({

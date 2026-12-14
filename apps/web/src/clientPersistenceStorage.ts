@@ -1,3 +1,4 @@
+import { profileClientSettingsKey } from "./lib/localProfileSettings"; // fork: local profiles
 import { ClientSettingsSchema, type ClientSettings } from "@t3tools/contracts";
 
 import { getLocalStorageItem, setLocalStorageItem } from "./hooks/useLocalStorage";
@@ -30,7 +31,11 @@ export function subscribeBrowserClientSettingsWrites(onChange: () => void): () =
     return () => undefined;
   }
   const handleStorage = (event: StorageEvent) => {
-    if (event.key === CLIENT_SETTINGS_STORAGE_KEY || event.key === null) {
+    if (
+      event.key === CLIENT_SETTINGS_STORAGE_KEY ||
+      event.key === profileClientSettingsKey ||
+      event.key === null
+    ) {
       onChange();
     }
   };

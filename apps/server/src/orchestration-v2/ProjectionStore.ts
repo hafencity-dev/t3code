@@ -1,3 +1,6 @@
+import { Identity as ProfileIdentity } from "@t3tools/shared/fork/profileGitHub";
+import * as ThreadOwnership from "../fork/profileOwnership/ThreadOwnership.ts"; // fork: host profiles
+import { guardAgentReads } from "../fork/profileOwnership/AgentReads.ts"; // fork: host profiles
 import type { ProjectThreadAwarenessV2Input } from "@t3tools/shared/agentAwareness";
 import {
   isIntermediateCheckpointBaseline,
@@ -12673,6 +12676,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           THEN ${raw} ELSE ${indexedField(path)} END`;
       };
       // ISO strings in one format, so string order is time order.
+      const profile = yield* ProfileIdentity;
       const older = sql`
         SELECT t.thread_id, t.project_id,
           ${field("$.settledAt")} AS settled_at,
@@ -12684,6 +12688,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           AND ${field("$.lineage.relationshipToParent")} IS NOT 'subagent'
           AND ${field("$.lineage.sideChat")} IS NOT 1
           AND ${field("$.settledOverride")} = 'settled'
+          ${profile ? sql`AND COALESCE((SELECT profile_id FROM fork_profile_thread_owners WHERE thread_id = t.thread_id), 'legacy') = ${profile.id}` : sql``}
           ${projectIds === undefined ? sql`` : sql`AND t.project_id IN ${sql.in(projectIds)}`}
       `;
       const belowCursor =
@@ -12735,7 +12740,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       (...args: Args): Effect.Effect<A, E, R> =>
         method(...args).pipe(NodeSqliteClient.readOnly);
 
-    return {
+    const store = {
       apply: (event) => apply(event),
       prepareProgress: Effect.fnUntraced(function* (event, payloadJson, ordinal) {
         const writes: Array<Statement.Statement<unknown>> = [];
@@ -12818,5 +12823,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       searchThreadStream,
       getThreadAttachmentIds: readOnReader(getThreadAttachmentIds),
     } satisfies ProjectionStoreV2Shape;
+    // fork: host profiles
+    return guardAgentReads(
+      store,
+      yield* ThreadOwnership.load,
+      (threadId) => new ProjectionStoreThreadNotFoundError({ threadId }),
+    );
   }),
 );

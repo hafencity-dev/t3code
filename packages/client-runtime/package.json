@@ -339,6 +339,14 @@
       "types": "./src/state/orchestration.ts",
       "default": "./src/state/orchestration.ts"
     },
+    "./state/local-profile-storage": {
+      "types": "./src/state/localProfileStorage.ts",
+      "default": "./src/state/localProfileStorage.ts"
+    },
+    "./state/local-profiles": {
+      "types": "./src/state/localProfiles.ts",
+      "default": "./src/state/localProfiles.ts"
+    },
     "./state/provider-accounts": {
       "types": "./src/state/providerAccounts.ts",
       "default": "./src/state/providerAccounts.ts"

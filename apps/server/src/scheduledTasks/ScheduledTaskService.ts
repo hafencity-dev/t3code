@@ -1,3 +1,4 @@
+import * as ThreadOwnership from "../fork/profileOwnership/ThreadOwnership.ts"; // fork: host profiles
 import {
   CommandId,
   MessageId,
@@ -527,6 +528,7 @@ export const layer = Layer.effect(
   ScheduledTaskService,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
+    const ownership = yield* ThreadOwnership.load; // fork: host profiles
     const random = yield* SecureRandom.SecureRandom;
     const digest = yield* Digest.Digest;
     const mac = yield* Mac.Mac;
@@ -1379,6 +1381,7 @@ export const layer = Layer.effect(
                       creationSource: active.creationSource,
                     }),
                   ),
+                  ThreadOwnership.asOwner(ownership.taskOwnerOf(active.id)), // fork: scheduler has no user session
                   Effect.map((launched) => launched.threadId),
                   Effect.tap((threadId) =>
                     threadMode === "new_thread" ? Effect.void : bindThread(active, threadId),
@@ -1743,6 +1746,7 @@ export const layer = Layer.effect(
 
     const list: ScheduledTaskService["Service"]["list"] = () =>
       listRows().pipe(
+        Effect.flatMap(ownership.filterAgentTasks), // fork: MCP caller
         Effect.map((tasks) => ({
           tasks,
           timeZone: DateTime.zoneToString(DateTime.zoneMakeLocal()),
@@ -1815,6 +1819,11 @@ export const layer = Layer.effect(
       // Look up by the *resolved* id so idempotent creates (commandId replays)
       // keep their run history, and so real load failures propagate instead
       // of silently resetting an existing row.
+      // fork: check the derived ID before a replay can read or consume existing credentials.
+      const owner = yield* ownership.caller;
+      if (ownership.hasTaskOwner(id) && ownership.taskOwnerOf(id) !== owner) {
+        return yield* taskError("Schedule task not found.", { taskId: id });
+      }
       const existingTask = yield* findTask(id);
       const threadMode = resolveThreadMode(input, existingTask);
       const keptThreadId =
@@ -1827,6 +1836,10 @@ export const layer = Layer.effect(
       const threadId = threadMode === "new_thread" || movedOffThread ? null : keptThreadId;
       // An unchanged destination is not rechecked, so a task on an archived thread stays editable.
       if (threadId !== null && threadId !== existingTask?.threadId) {
+        if (ownership.ownerOf(threadId) !== owner) {
+          // fork: prevent cross-profile binding
+          return yield* taskError("Schedule task not found.", { taskId: id });
+        }
         yield* requireDestinationThread(threadId, input.projectId, id);
       }
       // Refused on save rather than at run time; a disabled task can still be saved, so one
@@ -1943,13 +1956,32 @@ export const layer = Layer.effect(
         runCount: existingTask?.runCount ?? 0,
         ...(gateScript == null ? {} : { gateScript }),
       };
-      yield* saveTask(
+      const save = saveTask(
         task,
         input.requireExisting === true,
         scheduleUnchanged ? existingTask.schedule : null,
         threadId === null && input.unbindThread === true ? (existingTask?.threadId ?? null) : null,
         webhook,
       );
+      // fork: concurrent creates with the same idempotency key cannot transfer a task.
+      yield* sql
+        .withTransaction(
+          Effect.gen(function* () {
+            if (!(yield* ownership.claimTask(id, owner))) {
+              return yield* taskError("Schedule task not found.", { taskId: id });
+            }
+            yield* save;
+          }),
+        )
+        .pipe(
+          Effect.mapError((cause) =>
+            isScheduledTaskError(cause)
+              ? cause
+              : taskError("Could not save schedule task.", { taskId: id, cause }),
+          ),
+          Effect.tap(() => Effect.sync(() => ownership.publishTask(id, owner))),
+          Effect.uninterruptible,
+        );
       yield* notifyChanged;
       return { task: (yield* findTask(id)) ?? task };
     });

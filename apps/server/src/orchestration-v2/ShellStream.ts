@@ -464,13 +464,18 @@ export const loadSubscriberShellSnapshot = Effect.fn("ShellStream.loadSubscriber
     readonly listProjects: Effect.Effect<ReadonlyArray<OrchestrationProjectShell>, E4>;
     readonly latestSequence: Effect.Effect<number, E5>;
     readonly options: ShellSubscriberOptions;
+    readonly canRead?: ((id: string) => boolean) | undefined;
   }) {
-    const trims = input.options.omitIdleSubagents || input.options.omitOlderSettled;
+    const trims =
+      !!input.canRead || input.options.omitIdleSubagents || input.options.omitOlderSettled;
     const read = yield* input.sql
       .withTransaction(
         Effect.gen(function* () {
           const selection = trims
-            ? selectSubscriberThreads(yield* input.listShellIndex, input.options)
+            ? selectSubscriberThreads(
+                (yield* input.listShellIndex).filter((row) => input.canRead?.(row.id) ?? true),
+                input.options,
+              )
             : undefined;
           return {
             facts: selection?.facts,

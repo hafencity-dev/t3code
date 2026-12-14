@@ -1,10 +1,11 @@
+import { profileStorageKey } from "./lib/localProfileStorage"; // fork: local profiles
 import { Debouncer } from "@tanstack/react-pacer";
 import { PullRequestMergeMethod } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { normalizeProjectPathForComparison } from "@t3tools/client-runtime/state/projects";
 
-export const PERSISTED_STATE_KEY = "t3code:ui-state:v1";
+export const PERSISTED_STATE_KEY = profileStorageKey("t3code:ui-state:v1");
 const LEGACY_PERSISTED_STATE_KEYS = [
   "t3code:renderer-state:v8",
   "t3code:renderer-state:v7",
@@ -16,7 +17,7 @@ const LEGACY_PERSISTED_STATE_KEYS = [
   "codething:renderer-state:v3",
   "codething:renderer-state:v2",
   "codething:renderer-state:v1",
-] as const;
+].map(profileStorageKey);
 
 export interface PersistedUiState {
   projectExpandedById?: Record<string, boolean>;

@@ -1,5 +1,11 @@
+import * as ProfileAccess from "../fork/localProfiles/ProfileAccess.ts";
+import * as Redacted from "effect/Redacted";
+import * as ServerConfig from "../config.ts";
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import {
   AuthSessionId,
+  WS_METHODS,
+  ORCHESTRATION_V2_WS_METHODS,
   type AuthEnvironmentScope,
   CheckpointId,
   CheckpointRef,
@@ -146,6 +152,7 @@ const rolledBackRun = Schema.decodeSync(OrchestrationV2Run)({
 });
 
 // Serves the orchestration HTTP routes over real stores; `allowed` gates the read scope.
+const decodeProfileSnapshot = Schema.decodeUnknownEffect(OrchestrationV2ShellHttpSnapshot);
 const serveOrchestrationHttp = (
   allowed: () => boolean,
   getThreadSnapshot?: ThreadManagementService.ThreadManagementServiceShape["getThreadSnapshot"],
@@ -180,8 +187,21 @@ const serveOrchestrationHttp = (
         },
       ],
     });
+    const profileServices = yield* Layer.build(
+      ServerSecretStore.layer.pipe(
+        Layer.provideMerge(
+          ServerConfig.layerTest(process.cwd(), { prefix: "2code-http-profiles-" }),
+        ),
+        Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+      ),
+    );
+    const host = yield* ProfileAccess.load.pipe(
+      Effect.provide(services),
+      Effect.provide(profileServices),
+    );
     const routes = HttpApiBuilder.layer(TranscriptTestApi).pipe(
       Layer.provide(OrchestrationHttp.layer),
+      Layer.provide(Layer.succeedContext(profileServices)),
       Layer.provide(
         Layer.succeed(ServerEnvironment.ServerEnvironmentIdentity, {
           getEnvironmentId: Effect.succeed(environmentId),
@@ -218,8 +238,83 @@ const serveOrchestrationHttp = (
     );
     const { handler, dispose } = HttpRouter.toWebHandler(routes, { disableLogger: true });
     yield* Effect.addFinalizer(() => Effect.promise(dispose));
-    return { services, eventSink, handler };
+    return { services, eventSink, handler, host };
   });
+
+it.effect("isolates shell resumes, direct reads and live events across profile switches", () =>
+  Effect.gen(function* () {
+    const { host, handler, eventSink } = yield* serveOrchestrationHttp(() => true);
+    const session = () => ProfileAccess.forSession(host, "test-session");
+    const password = Redacted.make("only-in-the-test");
+    const before = session();
+    const aliceId = (yield* before.handlers[WS_METHODS.localProfilesCreate]({
+      name: "Alice",
+      password,
+    })).activeId!;
+    const alice = session();
+    expect(before.valid()).toBe(false);
+    const peer = host.profiles.handlers("second-device");
+    yield* peer[WS_METHODS.localProfilesCreate]({ name: "Bob", password });
+    const bob = ProfileAccess.forSession(host, "second-device");
+    const id = ThreadId.make("alice-thread");
+    yield* eventSink
+      .write({
+        events: [
+          {
+            id: EventId.make("create-alice"),
+            type: "thread.created",
+            threadId: id,
+            occurredAt: now,
+            payload: { ...thread, id, lineage: { ...thread.lineage, rootThreadId: id } },
+          },
+        ],
+      })
+      .pipe(alice.provide);
+    expect(host.owners.ownerOf(id)).toBe(aliceId);
+    expect(bob.allows(ORCHESTRATION_V2_WS_METHODS.subscribeThread, { threadId: id })).toBe(false);
+    expect(
+      bob.allows(ORCHESTRATION_V2_WS_METHODS.dispatchCommand, {
+        type: "thread.fork",
+        sourceThreadId: id,
+        targetThreadId: "new",
+      }),
+    ).toBe(false);
+    expect(
+      bob.shellItem({ kind: "thread.removed", location: "active", sequence: 2, threadId: id }),
+    ).toEqual({
+      kind: "cursor",
+      sequence: 2,
+    });
+    const request = (path: string) =>
+      Effect.promise(() =>
+        handler(
+          new Request("http://localhost/api/orchestration/" + path, {
+            headers: { [ORCHESTRATION_PROTOCOL_HEADER]: ORCHESTRATION_PROTOCOL_VERSION_TEXT },
+          }),
+        ),
+      );
+    const ids = Effect.gen(function* () {
+      const result = yield* request("shell?resumeFrom=2");
+      const data = yield* Effect.promise(() => result.json());
+      return (yield* decodeProfileSnapshot(data)).threads.map((row) => row.id);
+    });
+    expect(yield* ids).toEqual([id]);
+    expect((yield* request("threads/source-thread/transcript")).status).toBe(404);
+    expect((yield* request("threads/alice-thread/transcript")).status).toBe(200);
+    yield* alice.handlers[WS_METHODS.localProfilesLock]();
+    expect(yield* ids).toEqual([]);
+    expect(alice.canRead(id)).toBe(false);
+    expect((yield* request("threads/alice-thread/transcript")).status).toBe(404);
+    yield* session().handlers[WS_METHODS.localProfilesUnlock]({
+      id: "legacy",
+      password: Redacted.make(""),
+    });
+    expect(yield* ids).toEqual([thread.id]);
+    yield* peer[WS_METHODS.localProfilesUnlock]({ id: aliceId, password });
+    expect(ProfileAccess.forSession(host, "second-device").canRead(id)).toBe(true);
+    expect(session().canRead(id)).toBe(false);
+  }),
+);
 
 it.effect("exports full history with size, scope, and missing-thread checks", () =>
   Effect.gen(function* () {

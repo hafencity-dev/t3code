@@ -1,3 +1,4 @@
+import { Current } from "@t3tools/shared/fork/profileGitHub";
 import { normalizeHost } from "@t3tools/source-control-core/server/pullRequestUtils";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
@@ -351,6 +352,20 @@ export const make = Effect.gen(function* () {
     if (!isGitHubHost(host)) return yield* new GitHubNotSignedInError({ host });
     if ((yield* hostChoice(host))?.enabled === false) {
       return yield* new GitHubHostDisabledError({ host });
+    }
+    const profile = yield* Current;
+    if (profile !== null) {
+      if (host !== "github.com" || !profile.login)
+        return yield* new GitHubNotSignedInError({ host });
+      const token = yield* profile.token;
+      if (!token) return yield* new GitHubNotSignedInError({ host });
+      return Option.some<GitHubCredential>({
+        host,
+        token,
+        account: profile.login,
+        source: "settings",
+        fingerprint: yield* fingerprintOf(host, Redacted.value(token)),
+      });
     }
     const token = yield* savedToken(host);
     if (token === null) return Option.none<GitHubCredential>();

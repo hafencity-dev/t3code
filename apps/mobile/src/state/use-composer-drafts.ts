@@ -1,3 +1,4 @@
+import { localProfiles } from "../persistence/local-profiles"; // fork: local profiles
 import { withoutVoiceReferences } from "@t3tools/client-runtime/user-message";
 import { useAtomValue } from "@effect/atom-react";
 import { msg } from "gt-react-native";
@@ -81,7 +82,7 @@ import {
 } from "../lib/composerAttachmentUploadQueue";
 
 const COMPOSER_DRAFTS_SCHEMA_VERSION = 1;
-const COMPOSER_DRAFTS_DIRECTORY = "composer-drafts";
+const COMPOSER_DRAFTS_DIRECTORY = localProfiles.key("composer-drafts");
 const COMPOSER_DRAFTS_FILE = "drafts.json";
 const PERSIST_DEBOUNCE_MS = 200;
 

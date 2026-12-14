@@ -1,20 +1,6 @@
-/**
- * Durable preferences for the source-control panel.
- *
- * Everything here is view state the user would be annoyed to lose across a
- * reload — never anything git owns. Note the one deliberate asymmetry:
- *
- *   panel visibility is **global**, so an open panel follows the user between
- *   chats and rebinds to the newly active project,
- *
- *   view/collapse/history preferences are keyed per repository scope,
- *
- *   the **commit draft is keyed by environment + cwd**, because a draft is
- *   about a worktree, not a thread. Equal paths on different servers must not
- *   share text. Ambiguous drafts from older versions require explicit recovery.
- *
- * fork: f4 source-control panel
- */
+import { profileStorageKey } from "./lib/localProfileStorage"; // fork: local profiles
+// fork: The panel follows the active chat. Commit drafts belong to one host and
+// worktree, so equal paths on different hosts must never share text.
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
@@ -25,7 +11,7 @@ import { resolveStorage } from "./lib/storage";
 export type SourceControlSection = "changes" | "history";
 export type HistorySort = "newest" | "oldest";
 
-const SOURCE_CONTROL_STORAGE_KEY = "t3code:source-control-state:v1";
+const SOURCE_CONTROL_STORAGE_KEY = profileStorageKey("t3code:source-control-state:v1");
 
 export interface SourceControlPrefs {
   readonly activeSection: SourceControlSection;
@@ -76,16 +62,6 @@ interface SourceControlStoreState {
 function toggleIn(list: ReadonlyArray<string>, value: string): ReadonlyArray<string> {
   return list.includes(value) ? list.filter((entry) => entry !== value) : [...list, value];
 }
-
-// ─── Persistence hygiene (fork: f4 F-31) ────────────────────────────────────
-//
-// The store used to be written with no version, no migration and no validation
-// at all. A hand-edited or downgrade-written `filter: "bogus"` renders a
-// `<select>` with no matching option (the browser shows the first option while
-// the state says otherwise), and `activeSection: garbage` renders the History
-// branch. Both maps also grew forever — every repository a draft was ever typed
-// in, and every thread scope that ever existed, kept for the life of the
-// install.
 
 export const SOURCE_CONTROL_STORE_VERSION = 4;
 

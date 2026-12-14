@@ -1,3 +1,4 @@
+import { connectionCaches } from "../fork/localProfiles/ConnectionCaches.ts";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -569,4 +570,4 @@ const make = Effect.gen(function* () {
   return PullRequestReviewGuideService.of({ get, generate });
 });
 
-export const layer = Layer.effect(PullRequestReviewGuideService, make);
+export const layer = Layer.effect(PullRequestReviewGuideService, connectionCaches(make));

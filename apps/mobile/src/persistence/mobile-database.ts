@@ -1,3 +1,4 @@
+import { localProfiles } from "./local-profiles"; // fork: local profiles
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -7,7 +8,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { SQLiteDatabase } from "expo-sqlite";
 
-const DATABASE_NAME = "t3code-client.db";
+const DATABASE_NAME = localProfiles.key("t3code-client.db");
 const DATABASE_SCHEMA_VERSION = 2;
 
 export const ClientCacheKind = Schema.Literals([
@@ -217,6 +218,8 @@ const makeLazy = Effect.gen(function* () {
     readyPromise,
     service: MobileDatabase.of({
       loadCache: Effect.fn("MobileDatabase.loadCache")(function* (environmentId, kind, cacheKey) {
+        if (localProfiles.profiled(environmentId) && kind !== "project-favicon")
+          return Option.none<string>();
         const now = yield* Clock.currentTimeMillis;
         const row = yield* withDatabase("load-cache", (database) =>
           database.getFirstAsync<{ readonly payload: string }>(
@@ -243,6 +246,7 @@ const makeLazy = Effect.gen(function* () {
       saveCache: Effect.fn("MobileDatabase.saveCache")(
         (environmentId, kind, cacheKey, schemaVersion, payload) =>
           withDatabase("save-cache", async (database) => {
+            if (localProfiles.profiled(environmentId) && kind !== "project-favicon") return;
             // Bound offline PR caches to 32 MiB and 256 responses per environment; reject huge diffs that would evict everything.
             if (
               kind === "pull-request" &&

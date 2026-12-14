@@ -50,6 +50,7 @@ import {
 } from "./providerSetup.ts";
 import * as Schema from "effect/Schema";
 import { PROVIDER_ACCOUNTS_METHODS, PROVIDER_ACCOUNTS_RPCS } from "./providerAccounts.ts"; // fork: provider accounts
+import { LOCAL_PROFILES_METHODS, LOCAL_PROFILES_RPCS } from "./localProfiles.ts"; // fork: local profiles
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
@@ -560,6 +561,7 @@ import { Project, ProjectMutation, ProjectMutationError } from "./project.ts";
 
 export const WS_METHODS = {
   ...PROVIDER_ACCOUNTS_METHODS, // fork: provider accounts
+  ...LOCAL_PROFILES_METHODS, // fork: local profiles
   projectsListEntries: "projects.listEntries",
   projectsListIgnoredFiles: "projects.listIgnoredFiles",
   projectsReadFile: "projects.readFile",
@@ -2970,6 +2972,7 @@ export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthori
 // fork: keep extension registration separate from the upstream RPC tuple.
 export const WsForkRpcGroup = RpcGroup.make(
   ...PROVIDER_ACCOUNTS_RPCS, // fork: provider accounts
+  ...LOCAL_PROFILES_RPCS, // fork: local profiles
   WsWorkingCopyStatusRpc,
   WsWorkingCopyDiffRpc,
   WsWorkingCopyFileAtRefRpc,

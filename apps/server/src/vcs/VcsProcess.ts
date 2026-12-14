@@ -24,6 +24,7 @@ import type { SourceControlProcessInput } from "@t3tools/source-control-core/ser
 
 import { gitCommandDuration, gitCommandsTotal, withMetrics } from "../observability/Metrics.ts";
 import * as ProcessRunner from "../processRunner.ts";
+import { profileGitArgs } from "../fork/localProfiles/ProfileGit.ts"; // fork: local profiles
 
 export interface VcsProcessInput {
   readonly operation: string;
@@ -258,10 +259,25 @@ export const make = Effect.gen(function* () {
     baseError: VcsProcessErrorContext,
   ) {
     let failedExit = false;
+    const args =
+      input.command === "git"
+        ? yield* profileGitArgs(input.args, (query) =>
+            processRunner
+              .run({
+                command: "git",
+                args: query,
+                cwd: input.cwd,
+                ...(input.spawnCwd ? { spawnCwd: input.spawnCwd } : {}),
+                env: { ...unsetInheritedRepositoryEnv(process.env, hostPlatform), ...input.env },
+                timeout: DEFAULT_TIMEOUT_MS,
+              })
+              .pipe(Effect.map((result) => ({ ...result, exitCode: result.code }))),
+          ).pipe(Effect.mapError((cause) => new VcsProcessSpawnError({ ...baseError, cause })))
+        : input.args;
     const execution = processRunner
       .run({
         command: input.command,
-        args: input.args,
+        args,
         ...(input.shell !== undefined ? { shell: input.shell } : {}),
         cwd: input.cwd,
         ...(input.spawnCwd !== undefined ? { spawnCwd: input.spawnCwd } : {}),
@@ -332,7 +348,7 @@ export const make = Effect.gen(function* () {
           }),
         )
       : execution;
-  });
+  }, Effect.scoped);
 
   const runUnbounded = Effect.fn("VcsProcess.runUnbounded")(function* (input: VcsProcessInput) {
     const baseError = {

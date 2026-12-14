@@ -1,3 +1,4 @@
+import { localProfiles } from "../persistence/local-profiles"; // fork: local profiles
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
@@ -8,7 +9,7 @@ import {
   type QueuedThreadMessage,
 } from "./thread-outbox-model";
 
-const THREAD_OUTBOX_DIRECTORY = "thread-outbox";
+const THREAD_OUTBOX_DIRECTORY = localProfiles.key("thread-outbox");
 
 const inFlightWrites = new Set<Promise<void>>();
 

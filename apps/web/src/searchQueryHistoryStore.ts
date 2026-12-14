@@ -1,3 +1,4 @@
+import { profileStorageKey } from "./lib/localProfileStorage"; // fork: local profiles
 import { create } from "zustand";
 import {
   readSearchQueryHistory,
@@ -6,7 +7,7 @@ import {
 
 import { subscribeLocalStorageKey } from "./hooks/useLocalStorage";
 
-const STORAGE_KEY = "t3code:thread-search-history:v1";
+const STORAGE_KEY = profileStorageKey("t3code:thread-search-history:v1");
 let lastStoredValue: string | null | undefined;
 
 function readQueries(fallback: ReadonlyArray<string>): ReadonlyArray<string> {

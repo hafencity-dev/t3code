@@ -1,3 +1,4 @@
+import { profileStorageKey } from "../../lib/localProfileStorage"; // fork: local profiles
 import { type PullRequestRef, PullRequestReviewCommentDraft } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
@@ -121,7 +122,7 @@ export const usePullRequestReviewStore = create<PullRequestReviewStoreState>()(
         }),
     }),
     {
-      name: "t3code:pull-request-review-drafts:v1",
+      name: profileStorageKey("t3code:pull-request-review-drafts:v1"),
       storage: createJSONStorage(() =>
         resolveStorage(typeof localStorage !== "undefined" ? localStorage : undefined),
       ),

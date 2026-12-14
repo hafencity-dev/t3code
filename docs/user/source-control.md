@@ -4,6 +4,8 @@ T3 Code integrates with GitHub, GitLab, Forgejo, Gitea, Bitbucket, Azure DevOps,
 
 ## Connect an account
 
+On a shared 2code host with [chat profiles](./2code-profiles.md), connect GitHub.com from **Profiles** in the sidebar. The host-wide login options below apply when profiles are off.
+
 Install Git and authenticate on the machine running your T3 Code server (for remote environments, do this on the remote machine), then click **Rescan** in **Settings → Source control & issues**.
 
 | Host                               | Setup                                                                                                                                                                                                                                                                                                                                                                                                                     |

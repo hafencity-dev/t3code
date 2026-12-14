@@ -1,3 +1,4 @@
+import * as ThreadOwnership from "../fork/profileOwnership/ThreadOwnership.ts"; // fork: host profiles
 import {
   CommandId,
   ProviderDriverKind,
@@ -2741,36 +2742,33 @@ const make = Effect.gen(function* () {
       // rebound: that is an edit of the task as it now stands.
       if (commandId !== undefined) {
         const replayedId = ScheduledTaskService.scheduledTaskIdForCommand(commandId);
-        const { tasks } = yield* scheduledTasks
-          .list()
-          .pipe(
-            Effect.mapError((error) =>
-              failure("orchestration_error", `Could not load scheduled task: ${error.message}`),
-            ),
-          );
+        const { tasks } = yield* scheduledTasks.list().pipe(
+          ThreadOwnership.fromThread(parent?.thread.id), // fork: host profiles
+          Effect.mapError((error) =>
+            failure("orchestration_error", `Could not load scheduled task: ${error.message}`),
+          ),
+        );
         const replayed = tasks.find((candidate) => candidate.id === replayedId);
         if (replayed !== undefined) yield* requireScheduledTaskWithinLimits(replayed, limits);
       }
-      const { task } = yield* scheduledTasks
-        .upsert(upsertInput)
-        .pipe(
-          Effect.mapError((error) =>
-            failure("orchestration_error", `Could not schedule task: ${error.message}`),
-          ),
-        );
+      const { task } = yield* scheduledTasks.upsert(upsertInput).pipe(
+        ThreadOwnership.fromThread(parent?.thread.id), // fork: host profiles
+        Effect.mapError((error) =>
+          failure("orchestration_error", `Could not schedule task: ${error.message}`),
+        ),
+      );
       return yield* summarizeScheduledTask(scope, { parent, limits }, task);
     }),
     listScheduledTasks: Effect.fn("OrchestratorMcpService.listScheduledTasks")(
       function* (scope, input) {
         const { parent } = yield* loadCaller(scope, []);
         const projectId = input.projectId ?? parent?.thread.projectId;
-        const { tasks } = yield* scheduledTasks
-          .list()
-          .pipe(
-            Effect.mapError((error) =>
-              failure("orchestration_error", `Could not list scheduled tasks: ${error.message}`),
-            ),
-          );
+        const { tasks } = yield* scheduledTasks.list().pipe(
+          ThreadOwnership.fromThread(parent?.thread.id), // fork: host profiles
+          Effect.mapError((error) =>
+            failure("orchestration_error", `Could not list scheduled tasks: ${error.message}`),
+          ),
+        );
         return {
           tasks: tasks
             .filter(
@@ -2790,7 +2788,9 @@ const make = Effect.gen(function* () {
     updateScheduledTask: Effect.fn("OrchestratorMcpService.updateScheduledTask")(
       function* (scope, input) {
         const { parent, limits } = yield* loadCaller(scope, ["runs"]);
-        const existing = yield* loadScheduledTask(input.scheduledTaskId, limits);
+        const existing = yield* loadScheduledTask(input.scheduledTaskId, limits).pipe(
+          ThreadOwnership.fromThread(parent?.thread.id), // fork: host profiles
+        );
         yield* assertLiveCallerForOtherProject(scope, parent, existing.projectId);
         if (
           input.bindToCurrentThread === true &&
@@ -2854,20 +2854,21 @@ const make = Effect.gen(function* () {
           createdBy: existing.createdBy,
           creationSource: existing.creationSource,
         };
-        const { task } = yield* scheduledTasks
-          .upsert(upsertInput)
-          .pipe(
-            Effect.mapError((error) =>
-              failure("orchestration_error", `Could not update scheduled task: ${error.message}`),
-            ),
-          );
+        const { task } = yield* scheduledTasks.upsert(upsertInput).pipe(
+          ThreadOwnership.fromThread(parent?.thread.id), // fork: host profiles
+          Effect.mapError((error) =>
+            failure("orchestration_error", `Could not update scheduled task: ${error.message}`),
+          ),
+        );
         return scheduledTaskSummary(task, false);
       },
     ),
     deleteScheduledTask: Effect.fn("OrchestratorMcpService.deleteScheduledTask")(
       function* (scope, input) {
         const { parent, limits } = yield* loadCaller(scope, ["runs"]);
-        const existing = yield* loadScheduledTask(input.scheduledTaskId, limits);
+        const existing = yield* loadScheduledTask(input.scheduledTaskId, limits).pipe(
+          ThreadOwnership.fromThread(parent?.thread.id), // fork: host profiles
+        );
         yield* assertLiveCallerForOtherProject(scope, parent, existing.projectId);
         yield* scheduledTasks
           .delete({ id: existing.id })
@@ -3787,6 +3788,7 @@ const make = Effect.gen(function* () {
                   ...(initialMessage === undefined ? {} : { initialMessage }),
                 })
                 .pipe(
+                  ThreadOwnership.fromThread(scope.thread.threadId), // fork: independent agent root
                   Effect.mapError((error) =>
                     failure(
                       "orchestration_error",

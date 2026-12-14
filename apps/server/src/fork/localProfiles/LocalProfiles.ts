@@ -1,0 +1,311 @@
+// oxlint-disable effecttsgo/node-builtin-import -- Scrypt, constant-time comparison and durable private files at the native registry boundary.
+import * as NodeCrypto from "node:crypto";
+import * as NodeFSP from "node:fs/promises";
+import * as NodePath from "node:path";
+import {
+  LocalProfileError,
+  type LocalProfileCreateInput,
+  type LocalProfileChangePasswordInput,
+  type LocalProfileAssignGitHubInput,
+  type LocalProfileUnlockInput,
+  type LocalProfilesSnapshot,
+  WS_METHODS,
+} from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
+import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import type { ServerSecretStore } from "../../auth/ServerSecretStore.ts";
+
+type Secrets = Pick<ServerSecretStore["Service"], "create" | "get" | "remove">;
+const uuid = Schema.String.check(Schema.isUUID(4));
+const login = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/u));
+const Entry = Schema.Struct({
+  id: uuid,
+  name: Schema.NonEmptyString,
+  salt: Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/u)),
+  hash: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)),
+  github: Schema.optionalKey(Schema.Struct({ login, key: uuid })),
+});
+type Entry = typeof Entry.Type;
+const fileSchema = Schema.fromJsonString(
+  Schema.Struct({
+    version: Schema.Literal(1),
+    profiles: Schema.Array(Entry).check(Schema.isMinLength(1)),
+  }),
+);
+const encodeProfiles = Schema.encodeSync(fileSchema);
+const error = (message: string) => new LocalProfileError({ message });
+const storageError = () => error("Could not save local profiles.");
+const invalidPassword = () => error("The profile or password is incorrect.");
+const secretName = (key: string) => `local-profile-github-${key}`;
+
+const derive = (password: Redacted.Redacted<string>, salt: string) =>
+  Effect.tryPromise({
+    try: () =>
+      new Promise<Buffer>((resolve, reject) => {
+        NodeCrypto.scrypt(
+          Redacted.value(password),
+          Buffer.from(salt, "hex"),
+          32,
+          { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 },
+          (cause, key) => (cause ? reject(cause) : resolve(key)),
+        );
+      }),
+    catch: () => error("Could not verify the profile password."),
+  });
+const credentials = Effect.fn("LocalProfiles.credentials")(function* (
+  password: Redacted.Redacted<string>,
+) {
+  const raw = Redacted.value(password);
+  if (!raw.trim() || raw.length < 8 || raw.length > 1024)
+    return yield* error("Use a password of 8 to 1024 characters.");
+  const salt = NodeCrypto.randomBytes(16).toString("hex");
+  return { salt, hash: (yield* derive(password, salt)).toString("hex") };
+});
+
+const verifyGitHub = (token: Redacted.Redacted<string>) =>
+  HttpClient.execute(
+    HttpClientRequest.get("https://api.github.com/user").pipe(
+      HttpClientRequest.bearerToken(token),
+      HttpClientRequest.setHeader("User-Agent", "2code"),
+    ),
+  ).pipe(
+    Effect.flatMap(HttpClientResponse.filterStatusOk),
+    Effect.flatMap(HttpClientResponse.schemaBodyJson(Schema.Struct({ login }))),
+    Effect.provide(FetchHttpClient.layer),
+    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+    Effect.provideService(HttpClient.TracerPropagationEnabled, false),
+    Effect.interruptible,
+    Effect.timeout("10 seconds"),
+    Effect.mapError(() => error("Could not verify the GitHub token.")),
+  );
+
+async function openRegistry(directory: string, secrets: Secrets) {
+  const path = NodePath.join(directory, "profiles.json");
+  let entries: readonly Entry[] = [];
+  try {
+    entries = Schema.decodeSync(fileSchema)(await NodeFSP.readFile(path, "utf8")).profiles;
+  } catch (cause) {
+    if (!(cause instanceof Error && "code" in cause && cause.code === "ENOENT"))
+      throw error("Could not load local profiles.");
+  }
+  const grants = new Map<string, string>();
+  const listeners = new Set<() => void>();
+  const failures = new Map<string, { count: number; retryAt: number }>();
+  const pending = new Map<string, { cancelled: boolean }>();
+  const writes = Semaphore.makeUnsafe(1);
+  const enabled = () => entries.length > 0;
+  const current = (sessionId: string) => (enabled() ? (grants.get(sessionId) ?? null) : "legacy");
+  const notify = () => {
+    for (const listener of listeners) listener();
+  };
+  const snapshot = (sessionId: string): LocalProfilesSnapshot => ({
+    enabled: enabled(),
+    activeId: current(sessionId),
+    profiles: entries.map(({ id, name, github }) => ({
+      id,
+      name,
+      ...(github ? { githubLogin: github.login } : {}),
+    })),
+  });
+
+  const persist = (entry: Entry) =>
+    Effect.tryPromise({
+      try: async () => {
+        const profiles = entries.some(({ id }) => id === entry.id)
+          ? entries.map((old) => (old.id === entry.id ? entry : old))
+          : [...entries, entry];
+        const data = encodeProfiles({ version: 1, profiles });
+        await NodeFSP.mkdir(directory, { recursive: true, mode: 0o700 });
+        const temporary = `${path}.${NodeCrypto.randomUUID()}.tmp`;
+        try {
+          await NodeFSP.writeFile(temporary, data, { mode: 0o600, flag: "wx", flush: true });
+          await NodeFSP.rename(temporary, path);
+          entries = profiles;
+        } finally {
+          await NodeFSP.rm(temporary, { force: true }).catch(() => undefined);
+        }
+      },
+      catch: storageError,
+    });
+
+  const verify = Effect.fn("LocalProfiles.verify")(function* (
+    id: string | null,
+    password: Redacted.Redacted<string>,
+  ) {
+    const entry = entries.find((candidate) => candidate.id === id);
+    if (!entry || Redacted.value(password).length > 1024) return yield* invalidPassword();
+    const prior = failures.get(entry.id);
+    if (prior && prior.retryAt > (yield* Clock.currentTimeMillis))
+      return yield* error("Too many attempts. Try again later.");
+    const key = yield* derive(password, entry.salt);
+    if (!NodeCrypto.timingSafeEqual(key, Buffer.from(entry.hash, "hex"))) {
+      const count = (prior?.count ?? 0) + 1;
+      const delay = count < 5 ? 0 : Math.min(300_000, 30_000 * 2 ** (count - 5));
+      failures.set(entry.id, { count, retryAt: (yield* Clock.currentTimeMillis) + delay });
+      return yield* invalidPassword();
+    }
+    failures.delete(entry.id);
+    return entry;
+  });
+
+  const handlers = (sessionId: string) => {
+    const list = () => snapshot(sessionId);
+    // Serialize the file replacements and cap concurrent scrypt memory. A lock must
+    // take effect immediately, even while a previous unlock is waiting for its hash.
+    const mutate = (
+      operation: (
+        check: Effect.Effect<void, LocalProfileError>,
+      ) => Effect.Effect<string, LocalProfileError>,
+    ) =>
+      Effect.suspend(() => {
+        if (pending.has(sessionId) || pending.size >= 16)
+          return Effect.fail(error("Try again in a moment."));
+        const ticket = { cancelled: false };
+        pending.set(sessionId, ticket);
+        const check = Effect.suspend(() =>
+          ticket.cancelled ? Effect.fail(error("Profile was locked.")) : Effect.void,
+        );
+        return Effect.gen(function* () {
+          yield* check;
+          const id = yield* operation(check);
+          if (!ticket.cancelled && enabled()) grants.set(sessionId, id);
+          notify();
+          return list();
+        }).pipe(
+          Effect.uninterruptible,
+          writes.withPermits(1),
+          Effect.ensuring(Effect.sync(() => pending.delete(sessionId))),
+        );
+      });
+    const revoke = (id: string) => {
+      const ticket = pending.get(id);
+      if (ticket) ticket.cancelled = true;
+      grants.delete(id);
+    };
+    return {
+      [WS_METHODS.localProfilesList]: () => Effect.sync(list),
+      [WS_METHODS.localProfilesLock]: () =>
+        Effect.sync(() => {
+          revoke(sessionId);
+          notify();
+          return list();
+        }),
+      [WS_METHODS.localProfilesCreate]: (input: LocalProfileCreateInput) =>
+        mutate((check) =>
+          Effect.gen(function* () {
+            const name = input.name.normalize("NFKC").trim();
+            if (!name || name.length > 64 || /\p{Cc}/u.test(name))
+              return yield* error("Choose a profile name of 1 to 64 characters.");
+            if (
+              ["legacy", "altbestand"].includes(name.toLowerCase()) ||
+              entries.some((entry) => entry.name.toLowerCase() === name.toLowerCase())
+            )
+              return yield* error("That profile name is already in use.");
+            const entry = {
+              id: NodeCrypto.randomUUID(),
+              name,
+              ...(yield* credentials(input.password)),
+            };
+            yield* check;
+            yield* persist(entry);
+            return entry.id;
+          }),
+        ),
+      [WS_METHODS.localProfilesUnlock]: (input: LocalProfileUnlockInput) =>
+        mutate((check) =>
+          Effect.gen(function* () {
+            if (input.id === "legacy") return "legacy";
+            const entry = yield* verify(input.id, input.password);
+            yield* check;
+            return entry.id;
+          }),
+        ),
+      [WS_METHODS.localProfilesChangePassword]: (input: LocalProfileChangePasswordInput) =>
+        mutate((check) =>
+          Effect.gen(function* () {
+            if (current(sessionId) !== input.id) return yield* invalidPassword();
+            const entry = yield* verify(input.id, input.password);
+            const updated = { ...entry, ...(yield* credentials(input.newPassword)) };
+            yield* check;
+            yield* persist(updated);
+            for (const [other, id] of grants)
+              if (other !== sessionId && id === entry.id) revoke(other);
+            return entry.id;
+          }),
+        ),
+      [WS_METHODS.localProfilesAssignGitHub]: (input: LocalProfileAssignGitHubInput) =>
+        mutate((check) =>
+          Effect.gen(function* () {
+            const entry = yield* verify(current(sessionId), input.password);
+            yield* check;
+            const token = Redacted.value(input.token).trim();
+            const { github: previous, ...profile } = entry;
+            let updated: Entry = profile;
+            if (token) {
+              const verified = yield* verifyGitHub(Redacted.make(token));
+              const key = NodeCrypto.randomUUID();
+              yield* check;
+              yield* secrets
+                .create(secretName(key), new TextEncoder().encode(token))
+                .pipe(Effect.mapError(storageError));
+              updated = { ...profile, github: { login: verified.login, key } };
+            }
+            const replacement = updated.github;
+            yield* check.pipe(
+              Effect.andThen(persist(updated)),
+              Effect.onError(() =>
+                replacement
+                  ? secrets.remove(secretName(replacement.key)).pipe(Effect.ignore)
+                  : Effect.void,
+              ),
+            );
+            if (previous) yield* secrets.remove(secretName(previous.key)).pipe(Effect.ignore);
+            return entry.id;
+          }),
+        ),
+    };
+  };
+  const github = (profileId: string) => entries.find(({ id }) => id === profileId)?.github;
+  return {
+    enabled,
+    current,
+    handlers,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    githubRevision: (profileId: string) => github(profileId)?.key,
+    githubLogin: (profileId: string) => github(profileId)?.login,
+    githubToken: Effect.fn("LocalProfiles.githubToken")(function* (profileId: string) {
+      const reference = github(profileId);
+      if (!reference) return undefined;
+      const value = yield* secrets
+        .get(secretName(reference.key))
+        .pipe(Effect.orElseSucceed(() => Option.none()));
+      return Option.isSome(value) && reference.key === github(profileId)?.key
+        ? Redacted.make(new TextDecoder().decode(value.value))
+        : undefined;
+    }),
+  };
+}
+
+export type LocalProfiles = Awaited<ReturnType<typeof openRegistry>>;
+const registries = new Map<string, Promise<LocalProfiles>>();
+export function makeLocalProfiles(stateDir: string, secrets: Secrets): Promise<LocalProfiles> {
+  const directory = NodePath.resolve(stateDir, "fork", "local-profiles");
+  const existing = registries.get(directory);
+  if (existing) return existing;
+  const pending = openRegistry(directory, secrets).catch((cause) => {
+    registries.delete(directory);
+    throw cause;
+  });
+  registries.set(directory, pending);
+  return pending;
+}

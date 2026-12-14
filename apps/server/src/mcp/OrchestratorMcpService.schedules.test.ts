@@ -1,3 +1,4 @@
+import * as ThreadOwnership from "../fork/profileOwnership/ThreadOwnership.ts"; // fork: host profiles
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
@@ -87,5 +88,25 @@ it.effect("an MCP edit cannot recreate a concurrently deleted schedule", () =>
     );
     expect((yield* schedules.list()).tasks).toEqual([]);
     expect(result._tag).toBe("Failure");
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("an agent cannot list or rewrite another profile's scheduled task", () =>
+  Effect.gen(function* () {
+    const { schedules, id } = yield* fixture.pipe(ThreadOwnership.asOwner("primary"));
+    const ownership = yield* ThreadOwnership.load;
+    expect(ownership.taskOwnerOf(id)).toBe("primary");
+    const result = yield* Mcp.OrchestratorMcpService.pipe(
+      Effect.flatMap((mcp) => mcp.listScheduledTasks(client, {})),
+      Effect.provide(Mcp.layer),
+    );
+    expect(result.tasks).toEqual([]);
+    const [task] = (yield* schedules.list()).tasks;
+    if (!task) return yield* Effect.die(new Error("Missing scheduled task"));
+    const denied = yield* schedules
+      .upsert({ ...task, title: "Unwanted change" })
+      .pipe(ThreadOwnership.asOwner("another"), Effect.result);
+    expect(denied._tag).toBe("Failure");
+    expect((yield* schedules.list()).tasks[0]?.title).toBe("Scheduled review");
   }).pipe(Effect.provide(layer)),
 );

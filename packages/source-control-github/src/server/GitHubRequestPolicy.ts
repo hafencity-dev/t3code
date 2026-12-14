@@ -1,3 +1,4 @@
+import { Current } from "@t3tools/shared/fork/profileGitHub";
 import { normalizeHost } from "@t3tools/source-control-core/server/pullRequestUtils";
 import { SourceControlProviderKind } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -334,6 +335,7 @@ export const make = Effect.gen(function* () {
   const appCredential: GitHubRequestPolicy["Service"]["appCredential"] = Effect.fn(
     "GitHubRest.appCredential",
   )(function* (host) {
+    if ((yield* Current) !== null) return Option.none();
     const token = yield* appSignIn.token(normalizeHost(host));
     if (Option.isNone(token)) return Option.none();
     return Option.some({
@@ -344,6 +346,7 @@ export const make = Effect.gen(function* () {
   });
 
   const choose = Effect.fn("GitHubRest.credential")(function* (host: string, personal: boolean) {
+    if ((yield* Current) !== null) return yield* personalCredential(host);
     const pinned = yield* PinnedGitHubCredential;
     if (pinned !== null) {
       if (pinned.host !== host) {

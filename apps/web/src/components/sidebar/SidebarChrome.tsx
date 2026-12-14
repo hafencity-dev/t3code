@@ -43,6 +43,7 @@ import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
+import { LocalProfileSwitcher } from "../localProfiles/LocalProfileSwitcher"; // fork: local profiles
 import { SidebarAccountSwitcherButton } from "../accountSwitcher/SidebarAccountSwitcherButton"; // fork: provider accounts
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
@@ -344,6 +345,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
         <SidebarProviderUpdatePill />
         <SidebarUpdateArchitectureWarning />
       </div>
+      <LocalProfileSwitcher /> {/* fork: local profiles */}
       <SidebarAccountSwitcherButton /> {/* fork: provider accounts */}
       <div className={cn(isElectron && "drag-region")}>
         <SidebarUtilityMenu />

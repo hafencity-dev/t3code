@@ -1,3 +1,4 @@
+import { profileHints } from "../lib/localProfileStorage"; // fork: local profiles
 import {
   ConnectionCatalogDocument,
   type ConnectionCatalogDocument as ConnectionCatalogDocumentType,
@@ -925,6 +926,7 @@ export const layer = Layer.effectContext(
     });
     const cacheStore = Persistence.EnvironmentCacheStore.of({
       loadShell: Effect.fn("Persistence.EnvironmentCacheStore.loadShell")(function (environmentId) {
+        if (profileHints.has(environmentId)) return Effect.succeedNone;
         return readDatabaseValue(database, SHELL_STORE_NAME, environmentId).pipe(
           Effect.tap(() => Effect.promise(() => projectFaviconCache.hydrate())),
           Effect.flatMap((raw) => {
@@ -952,6 +954,7 @@ export const layer = Layer.effectContext(
       }),
       saveShell: Effect.fn("storage.saveShell")(
         function* (environmentId, snapshot, origin) {
+          if (profileHints.has(environmentId)) return;
           const encoded = yield* encodeStoredShellSnapshot({
             schemaVersion: ORCHESTRATION_CACHE_SCHEMA_VERSION,
             environmentId,
@@ -1007,6 +1010,7 @@ export const layer = Layer.effectContext(
       ),
       loadThread: Effect.fn("Persistence.EnvironmentCacheStore.loadThread")(
         function (environmentId, threadId) {
+          if (profileHints.has(environmentId)) return Effect.succeedNone;
           return readDatabaseValue(
             database,
             THREAD_STORE_NAME,
@@ -1038,6 +1042,7 @@ export const layer = Layer.effectContext(
       ),
       saveThread: Effect.fn("storage.saveThread")(
         function* (environmentId, snapshot) {
+          if (profileHints.has(environmentId)) return;
           const key = threadCacheKey(environmentId, snapshot.projection.thread.id);
           const isLatest = threadWriteOrder.beginSave(environmentId, snapshot.projection.thread.id);
           const encoded = yield* encodeStoredThreadSnapshot({
@@ -1166,6 +1171,7 @@ export const layer = Layer.effectContext(
     const queryStore: NonNullable<typeof EnvironmentQueryStore.Service> = {
       load: Effect.fn("EnvironmentQueryStore.load")(
         function* (environmentId, key) {
+          if (profileHints.has(environmentId)) return Option.none();
           const stored = yield* readDatabaseValue(
             database,
             QUERY_STORE_NAME,
@@ -1181,14 +1187,16 @@ export const layer = Layer.effectContext(
         Effect.catch(() => Effect.succeedNone),
       ),
       save: (environmentId, key, payload) =>
-        Clock.currentTimeMillis.pipe(
-          Effect.flatMap((now) =>
-            withDatabase(database, (opened) =>
-              saveQueryOnConnection(opened, environmentId, key, payload, now),
+        profileHints.has(environmentId)
+          ? Effect.void
+          : Clock.currentTimeMillis.pipe(
+              Effect.flatMap((now) =>
+                withDatabase(database, (opened) =>
+                  saveQueryOnConnection(opened, environmentId, key, payload, now),
+                ),
+              ),
+              Effect.catch(() => Effect.logWarning("Offline query database save failed")),
             ),
-          ),
-          Effect.catch(() => Effect.logWarning("Offline query database save failed")),
-        ),
     };
 
     return Context.make(Persistence.ConnectionTargetStore, targetStore).pipe(

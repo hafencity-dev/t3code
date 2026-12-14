@@ -1,3 +1,5 @@
+import { McpInvocationContext } from "../mcp/McpInvocationContext.ts";
+import * as ThreadOwnership from "../fork/profileOwnership/ThreadOwnership.ts"; // fork: host profiles
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
@@ -5,6 +7,8 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import {
   CommandId,
+  EnvironmentId,
+  EventId,
   MessageId,
   ProjectId,
   ProviderDriverKind,
@@ -30,6 +34,8 @@ import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as EventSink from "./EventSink.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -217,6 +223,7 @@ const makeLaunchFixture = (options: LaunchFixtureOptions) => {
         layerExternal,
         layerThreadManagement,
         layerReceipts,
+        layerDb, // fork: host profiles
         layerProjections,
         IdAllocator.layer,
       ).pipe(Layer.provideMerge(layerNode)),
@@ -226,6 +233,7 @@ const makeLaunchFixture = (options: LaunchFixtureOptions) => {
     setupCalls,
     layer: Layer.mergeAll(
       layerLaunch,
+      layerDb, // fork: host profiles
       layerThreadManagement,
       layerOutbox,
       layerOrchestrator,
@@ -325,6 +333,128 @@ const preparationSettled = (threadId: ThreadId) =>
     );
     return yield* threads.getThreadProjection(threadId);
   });
+
+it.live("MCP agents can read, list and write threads only within their profile", () =>
+  withGitRepo("mcp-profile-", ({ repo }) =>
+    Effect.gen(function* () {
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      const caller = yield* launches
+        .launch(launchInput({ command: "agent-command" }))
+        .pipe(ThreadOwnership.asOwner("agent"));
+      const other = yield* launches
+        .launch(launchInput({ command: "other-command" }))
+        .pipe(ThreadOwnership.asOwner("other"));
+      const legacy = yield* launches.launch(launchInput({ command: "legacy-command" }));
+      yield* Effect.gen(function* () {
+        const child = yield* launches.launch(launchInput({ command: "agent-child" }));
+        const visible = yield* threads.listProjectThreads({ projectId, includeSubagents: true });
+        assert.sameMembers(
+          visible.map((t) => t.id),
+          [caller.threadId, child.threadId],
+        );
+        assert.isNull(yield* threads.getThreadShell(other.threadId));
+        assert.isNull(yield* threads.getThreadShell(legacy.threadId));
+        assert.equal((yield* threads.getThreadShell(caller.threadId))?.id, caller.threadId);
+        assert.isTrue(
+          yield* Effect.isFailure(threads.getThreadRecords(other.threadId, ["messages"])),
+        );
+        const denied = yield* threads
+          .dispatch({
+            type: "thread.metadata.update",
+            threadId: other.threadId,
+            commandId: CommandId.make("foreign-command"),
+            title: "hidden",
+          })
+          .pipe(Effect.result);
+        assert.equal(denied._tag, "Failure");
+      }).pipe(
+        Effect.provideService(McpInvocationContext, {
+          thread: {
+            threadId: caller.threadId,
+            providerSessionId: "sample",
+            providerInstanceId: modelSelection.instanceId,
+          },
+          environmentId: EnvironmentId.make("sample"),
+          issuedAt: 1,
+          requestNamespace: "sample",
+          client: undefined,
+          capabilities: new Set(["orchestration"] as const),
+        }),
+      );
+      assert.equal(
+        (yield* threads.getThreadShell(other.threadId))?.title,
+        other.projection.thread.title,
+      );
+    }).pipe(Effect.provide(makeLaunchFixture({ workspaceRoot: repo }).layer)),
+  ),
+);
+
+it.live("keeps profile ownership on replay, background forks and atomic batch failure", () =>
+  withGitRepo("launch-profile-", ({ repo }) =>
+    Effect.gen(function* () {
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      const sink = yield* EventSink.EventSinkV2;
+      const sql = yield* SqlClient.SqlClient;
+      const index = yield* ThreadOwnership.load;
+      const request = launchInput({ command: "command:owner" });
+      const created = yield* launches.launch(request).pipe(ThreadOwnership.asOwner("first"));
+      assert.equal(index.ownerOf(created.threadId), "first");
+      const replay = yield* launches.launch(request).pipe(ThreadOwnership.asOwner("first"));
+      assert.equal(replay.threadId, created.threadId);
+      const refused = yield* launches
+        .launch(request)
+        .pipe(ThreadOwnership.asOwner("second"), Effect.flip);
+      assert.equal(refused._tag, "ThreadLaunchError");
+      const legacy = yield* launches.launch(launchInput({ command: "command:old" }));
+      assert.isTrue(index.hasOwner(legacy.threadId));
+      assert.equal(index.ownerOf(legacy.threadId), "legacy");
+      const independent = yield* launches
+        .launch(launchInput({ command: "command:agent" }))
+        .pipe(ThreadOwnership.fromThread(created.threadId));
+      assert.equal(index.ownerOf(independent.threadId), "first");
+
+      const derive = (name: string, sideChat: boolean) => {
+        const id = ThreadId.make(name);
+        return sink.write({
+          events: [
+            {
+              type: "thread.created",
+              id: EventId.make("event:" + name),
+              threadId: id,
+              occurredAt: created.projection.thread.createdAt,
+              payload: {
+                ...created.projection.thread,
+                id,
+                lineage: {
+                  parentThreadId: created.threadId,
+                  rootThreadId: created.threadId,
+                  relationshipToParent: sideChat ? "fork" : "subagent",
+                  ...(sideChat ? { sideChat: true } : {}),
+                },
+              },
+            },
+          ],
+        });
+      };
+      yield* derive("side-chat", true).pipe(ThreadOwnership.asOwner("second"));
+      yield* derive("child", false);
+      assert.equal(index.ownerOf("side-chat"), "first");
+      assert.equal(index.ownerOf("child"), "first");
+      yield* sink
+        .withProviderBatch(derive("aborted", false).pipe(Effect.andThen(Effect.fail("abort"))))
+        .pipe(Effect.flip);
+      assert.isFalse(index.hasOwner("aborted"));
+      const persisted = yield* sql<{ thread_id: string }>`
+        SELECT thread_id FROM fork_profile_thread_owners WHERE thread_id IN ('aborted', 'child', 'side-chat') AND profile_id = 'first' ORDER BY thread_id
+      `;
+      assert.deepEqual(
+        persisted.map((row) => row.thread_id),
+        ["child", "side-chat"],
+      );
+    }).pipe(Effect.provide(makeLaunchFixture({ workspaceRoot: repo }).layer)),
+  ),
+);
 
 it.live("bounds concurrent first launches to one thread per command and replays idempotently", () =>
   withGitRepo("launch-concurrent-", ({ repo }) =>

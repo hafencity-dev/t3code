@@ -1,3 +1,4 @@
+import { profileStorageKey } from "../lib/localProfileStorage"; // fork: local profiles
 import {
   makeThreadTriageOutboxStore,
   ThreadTriageOutboxStorageError,
@@ -6,7 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
-const KEY = "t3code:thread-triage-outbox";
+const KEY = profileStorageKey("t3code:thread-triage-outbox");
 
 /** In localStorage, so tabs share it and clearing the environment cache keeps unsynced changes. */
 export const browserThreadTriageOutboxStore = makeThreadTriageOutboxStore(

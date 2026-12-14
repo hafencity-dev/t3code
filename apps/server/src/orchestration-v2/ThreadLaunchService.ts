@@ -1,3 +1,4 @@
+import * as ThreadOwnership from "../fork/profileOwnership/ThreadOwnership.ts"; // fork: host profiles
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
@@ -353,6 +354,7 @@ const make = Effect.gen(function* () {
   const ids = yield* IdAllocator.IdAllocatorV2;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const eventSink = yield* EventSink.EventSinkV2;
+  const ownership = yield* ThreadOwnership.load; // fork: host profiles
   const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
   const taskFolders = yield* TaskFolders.TaskFolders;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -1587,6 +1589,14 @@ const make = Effect.gen(function* () {
           .thread({ projectId: input.projectId })
           .pipe(Effect.mapError(mapError(input, "create-thread"))));
 
+      // fork: an idempotency key can recover a thread ID without the client naming it.
+      if (
+        ownership.hasOwner(candidateThreadId)
+          ? ownership.ownerOf(candidateThreadId) !== (yield* ownership.caller)
+          : input.reuseExistingThread === true || reusableLaunchReceipt !== undefined
+      ) {
+        return yield* mapError(input, "create-thread")("Thread not found.");
+      }
       if (reusableLaunchReceipt !== undefined) {
         const shell = yield* threads
           .getThreadShell(candidateThreadId)

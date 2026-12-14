@@ -1,3 +1,4 @@
+import * as ThreadOwnership from "../fork/profileOwnership/ThreadOwnership.ts"; // fork: host profiles
 import { assert, it } from "@effect/vitest";
 import {
   EnvironmentId,
@@ -187,6 +188,49 @@ const message = (
 });
 
 it.layer(layerTest)("ThreadSearch", (it) => {
+  it.effect("ranks only the caller's title, message and older settled hits", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const search = yield* ThreadSearch.ThreadSearch;
+      const project = ProjectId.make("project:profiles");
+      yield* createProject(project);
+      const old = ThreadId.make("legacy");
+      const owned = ThreadId.make("owned");
+      for (const id of [old, owned]) {
+        yield* projections.apply(
+          thread(id, project, { title: "ProfileDiscovery", settledAt: at(1) }),
+        );
+        yield* projections.apply(message(id, "msg:" + id, "user", "profilediscovery"));
+      }
+      yield* sql`INSERT INTO fork_profile_thread_owners (thread_id,profile_id) VALUES (${owned},'mine')`;
+      for (const [owner, id] of [
+        ["legacy", old],
+        ["mine", owned],
+      ] as const) {
+        const input = { query: "profilediscovery", limit: 1 };
+        const messages = yield* search.search(input).pipe(ThreadOwnership.asOwner(owner));
+        const titles = yield* search.searchThreads(input).pipe(ThreadOwnership.asOwner(owner));
+        const settled = yield* search
+          .searchOlderSettled({
+            query: "profilediscovery",
+            before: DateTime.formatIso(at(20)),
+            messageThreadIds: [old, owned],
+          })
+          .pipe(ThreadOwnership.asOwner(owner));
+        assert.deepEqual(
+          messages.matches.map((row) => row.threadId),
+          [id],
+        );
+        assert.deepEqual(
+          titles.matches.map((row) => row.threadId),
+          [id],
+        );
+        assert.deepEqual(settled, [id]);
+      }
+    }),
+  );
+
   it.effect("reads the newest hits without sorting all of them", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

@@ -1,3 +1,5 @@
+import * as ServerConfig from "../src/config.ts";
+import * as ServerSecretStore from "../src/auth/ServerSecretStore.ts";
 // oxlint-disable effecttsgo/node-builtin-import -- Measures real local HTTP/WebSocket sockets.
 import * as NodeHttp from "node:http";
 import * as NodeUtil from "node:util";
@@ -265,6 +267,8 @@ const layerHandlers = group.toLayer({
 const layerRoutes = Layer.mergeAll(
   HttpApiBuilder.layer(TransferApi).pipe(
     Layer.provide(OrchestrationHttp.layer),
+    Layer.provide(Layer.mock(ServerSecretStore.ServerSecretStore)({})),
+    Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "2code-transfer-test-" })),
     Layer.provide(layerAuth),
   ),
   RpcServer.layerHttp({ group, path: "/ws", protocol: "websocket" }).pipe(

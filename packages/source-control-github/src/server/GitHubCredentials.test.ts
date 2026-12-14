@@ -1,3 +1,4 @@
+import { Identity, HostEnabled } from "@t3tools/shared/fork/profileGitHub";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -133,6 +134,35 @@ describe("GitHubCredentials", () => {
   });
   afterEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  it.effect("keeps concurrent profile tokens separate and never falls back to the host", () => {
+    vi.stubEnv("GH_TOKEN", "machine");
+    const { layer, calls } = harness({}, [], { "github.com": "saved" });
+    return Effect.gen(function* () {
+      const credentials = yield* GitHubCredentials.GitHubCredentials;
+      const read = (login: string, host = "github.com") =>
+        credentials.get(host).pipe(
+          Effect.provideService(Identity, {
+            id: login,
+            login,
+            token: Effect.succeed(Redacted.make(login + "-key")),
+          }),
+        );
+      const [a, b] = yield* Effect.all([read("a"), read("b")], { concurrency: "unbounded" });
+      expect([Redacted.value(a.token), Redacted.value(b.token)]).toEqual(["a-key", "b-key"]);
+      expect(a.fingerprint).not.toBe(b.fingerprint);
+      expect((yield* Effect.flip(read("a", "elsewhere.ghe.com")))._tag).toBe(
+        "GitHubNotSignedInError",
+      );
+      expect(
+        (yield* credentials.get("github.com").pipe(
+          Effect.provideService(HostEnabled, () => true),
+          Effect.flip,
+        ))._tag,
+      ).toBe("GitHubNotSignedInError");
+      expect(calls).toEqual([]);
+    }).pipe(Effect.provide(layer));
   });
 
   it.effect("lets an environment token win over a pinned account, as gh does", () => {

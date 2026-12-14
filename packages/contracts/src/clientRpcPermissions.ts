@@ -19,6 +19,12 @@ import { WS_METHODS } from "./rpc.ts";
 
 /** Incremental client enforcement; the server still authorizes every request. */
 export const CLIENT_GUARDED_RPC_SCOPES = {
+  // fork: local profiles
+  [WS_METHODS.localProfilesCreate]: AuthOrchestrationOperateScope,
+  [WS_METHODS.localProfilesUnlock]: AuthOrchestrationReadScope,
+  [WS_METHODS.localProfilesLock]: AuthOrchestrationReadScope,
+  [WS_METHODS.localProfilesChangePassword]: AuthOrchestrationOperateScope,
+  [WS_METHODS.localProfilesAssignGitHub]: AuthOrchestrationOperateScope,
   // fork: apply the same permission checks to account and working-copy RPCs on every client.
   [WS_METHODS.providerAccountsSetAutoSwitch]: AuthProvidersManageScope, // fork: provider accounts
   [WS_METHODS.providerAccountsSetWindowPrimer]: AuthProvidersManageScope, // fork: provider accounts

@@ -1,3 +1,4 @@
+import { localProfiles } from "../platform/localProfiles.ts"; // fork: local profiles
 import {
   EMPTY_REVIEW_DRAFT,
   pullRequestReviewKey,
@@ -14,7 +15,7 @@ import { t3Platform } from "../platform/native.ts";
 import { appAtomRegistry } from "./registry.ts";
 
 /** apps/mobile's usePullRequestReviewDraft store, kept as a file beside the environment caches. */
-const DRAFTS_FILE = "pull-request-drafts.json";
+const DRAFTS_FILE = localProfiles.key("pull-request-drafts.json");
 const SAVE_DELAY_MS = 200;
 
 const decodeDocument = Schema.decodeUnknownOption(Schema.fromJsonString(ReviewDraftDocument));

@@ -318,6 +318,13 @@ const RPC_AGGREGATES = {
   [WS_METHODS.workingCopyResetToCommit]: "workingCopy",
   [WS_METHODS.workingCopyTagCommit]: "workingCopy",
   [WS_METHODS.providerAccountsSetAutoSwitch]: "providerAccounts",
+  // fork: local profiles
+  [WS_METHODS.localProfilesList]: "localProfiles",
+  [WS_METHODS.localProfilesCreate]: "localProfiles",
+  [WS_METHODS.localProfilesUnlock]: "localProfiles",
+  [WS_METHODS.localProfilesLock]: "localProfiles",
+  [WS_METHODS.localProfilesChangePassword]: "localProfiles",
+  [WS_METHODS.localProfilesAssignGitHub]: "localProfiles",
   [WS_METHODS.providerAccountsSetWindowPrimer]: "providerAccounts",
   [WS_METHODS.providerAccountsAutoSwitchEvents]: "providerAccounts",
   [WS_METHODS.providerAccountsList]: "providerAccounts",

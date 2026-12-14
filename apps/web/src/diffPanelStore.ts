@@ -1,3 +1,4 @@
+import { profileStorageKey } from "./lib/localProfileStorage"; // fork: local profiles
 import type { ThreadStructureVisibleTurnItem } from "@t3tools/client-runtime/state/shell";
 import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -350,7 +351,7 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
         }),
     }),
     {
-      name: "t3code:diff-panel-state:v1",
+      name: profileStorageKey("t3code:diff-panel-state:v1"),
       version: 3,
       migrate: migrateDiffPanelState,
       storage: createJSONStorage(() =>

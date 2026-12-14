@@ -44,6 +44,7 @@ type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
 
 export const RPC_REQUIRED_SCOPES = {
   ...CLIENT_GUARDED_RPC_SCOPES,
+  [WS_METHODS.localProfilesList]: AuthOrchestrationReadScope, // fork: local profiles
   [WS_METHODS.providerAccountsAutoSwitchEvents]: AuthDiagnosticsReadScope, // fork: provider accounts
   [WS_METHODS.providerAccountsList]: AuthDiagnosticsReadScope, // fork: provider accounts
   [WS_METHODS.providerAccountsStartLogin]: AuthProvidersManageScope, // fork: provider accounts
@@ -400,14 +401,24 @@ const requiredScopesForRpcCall = (
 export const layer = (
   scopes: ReadonlyArray<AuthEnvironmentScope>,
   onAuthorized?: (method: string, payload: unknown) => Effect.Effect<void>,
+  profiles?: import("../fork/localProfiles/ProfileAccess.ts").Access,
 ) =>
   Layer.succeed(RpcScopeAuthorization)((effect, { rpc, payload }) => {
     const requiredScopes = requiredScopesForRpcCall(rpc._tag, payload);
     const requiredScope = requiredScopes.find((scope) => !scopes.includes(scope));
     if (requiredScope !== undefined) return Effect.fail(rpcAuthorizationError(requiredScope));
+    if (profiles && !profiles.allows(rpc._tag, payload)) {
+      return Effect.fail(
+        new EnvironmentAuthorizationError({
+          message: "Unlock the profile that owns this conversation.",
+          requiredScope: AuthOrchestrationReadScope,
+        }),
+      );
+    }
+    const authorized = profiles ? profiles.provide(effect) : effect;
     return onAuthorized === undefined
-      ? effect
-      : Effect.tap(effect, () => onAuthorized(rpc._tag, payload));
+      ? authorized
+      : Effect.tap(authorized, () => onAuthorized(rpc._tag, payload));
   });
 
 /** Retrying can install or restart tools even though ordinary listing is readable. */

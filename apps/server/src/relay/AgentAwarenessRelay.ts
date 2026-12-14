@@ -1,3 +1,4 @@
+import * as ThreadOwnership from "../fork/profileOwnership/ThreadOwnership.ts"; // fork: host profiles
 import { makeForegroundWorkTracker } from "../orchestration-v2/foregroundWork.ts";
 import type { AgentAwarenessThread } from "../orchestration-v2/ProjectionStore.ts";
 import {
@@ -435,7 +436,9 @@ export function resolveAgentAwarenessRelayActiveThreadIds(input: {
 }
 
 /** @public */
-export const make = Effect.gen(function* () {
+export const make = Effect.fn("AgentAwarenessRelay.make")(function* (
+  canPublish: (id: ThreadId) => boolean,
+) {
   const secrets = yield* ServerSecretStore.ServerSecretStore;
   const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
   const threads = yield* ThreadManagement.ThreadManagementService;
@@ -558,6 +561,8 @@ export const make = Effect.gen(function* () {
   });
 
   const publishThreadUnsafe = Effect.fn("publishThreadUnsafe")(function* (threadId: ThreadId) {
+    // fork: the push relay has no per-profile audience, even for tombstones.
+    if (!canPublish(threadId)) return;
     const publishAgentActivity = yield* readPublishAgentActivityEnabled;
     if (!publishAgentActivity) {
       yield* cancelPublishRetries;
@@ -995,7 +1000,7 @@ export const make = Effect.gen(function* () {
       environmentId,
       startedAt,
       projects: projectSnapshot.projects,
-      threads: activitySnapshot.threads,
+      threads: activitySnapshot.threads.filter((thread) => canPublish(thread.id)),
     });
     if (activeThreadIds.length === 0) {
       yield* Effect.logDebug("agent activity snapshot has no publishable threads");
@@ -1136,4 +1141,9 @@ export const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(AgentAwarenessRelay, make);
+export const layer = Layer.effect(
+  AgentAwarenessRelay,
+  Effect.flatMap(ThreadOwnership.load, (index) =>
+    make((id) => index.hasOwner(id) && index.ownerOf(id) === "legacy"),
+  ),
+);

@@ -1,3 +1,4 @@
+import { LocalProfilesSection } from "./LocalProfilesSection"; // fork: local profiles
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { serverUpdateFailureText } from "@t3tools/client-runtime/state/server";
 import { T, useGT, useMessages, Var } from "gt-react-native";
@@ -242,6 +243,9 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                 }
               />
             </SettingsSection>
+            {connected && canRead && config?.localProfiles?.enabled ? (
+              <LocalProfilesSection environmentId={environmentId} />
+            ) : null}
             <EnvironmentRoutesSection
               environmentId={environmentId}
               connected={connected}

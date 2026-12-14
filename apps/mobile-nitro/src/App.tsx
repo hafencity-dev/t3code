@@ -1,3 +1,4 @@
+import { ProfileGuard } from "./features/settings/LocalProfilesSection.tsx"; // fork: local profiles
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { msg } from "gt-i18n";
@@ -165,25 +166,27 @@ export function App() {
 
   return (
     <RegistryContext.Provider value={appAtomRegistry}>
-      <ConnectDeviceApprovalCoordinator />
-      <WidgetSyncCoordinator />
-      <NavigationContainer
-        ref={attachRootNavigation}
-        onReady={flushRootNavigation}
-        // Compact stacks hide the tab bar over pushed screens; expanded split views keep it beside
-        // the sidebar (hiding on iOS only when the user collapses the sidebar into detail-only).
-        onStateChange={() => {
-          syncComposeTabVisibility();
-          recordRootNavigationState();
-        }}
-      >
-        <RootStack.Navigator initialRouteName="Tabs">
-          <RootStack.Screen name="Tabs" component={TabsScreen} options={{ headerShown: false }} />
-        </RootStack.Navigator>
-      </NavigationContainer>
-      <WelcomeCoordinator />
-      <GlobalVoiceInputControl />
-      <HardwareKeyboardCommandProvider />
+      <ProfileGuard>
+        <ConnectDeviceApprovalCoordinator />
+        <WidgetSyncCoordinator />
+        <NavigationContainer
+          ref={attachRootNavigation}
+          onReady={flushRootNavigation}
+          // Compact stacks hide the tab bar over pushed screens; expanded split views keep it beside
+          // the sidebar (hiding on iOS only when the user collapses the sidebar into detail-only).
+          onStateChange={() => {
+            syncComposeTabVisibility();
+            recordRootNavigationState();
+          }}
+        >
+          <RootStack.Navigator initialRouteName="Tabs">
+            <RootStack.Screen name="Tabs" component={TabsScreen} options={{ headerShown: false }} />
+          </RootStack.Navigator>
+        </NavigationContainer>
+        <WelcomeCoordinator />
+        <GlobalVoiceInputControl />
+        <HardwareKeyboardCommandProvider />
+      </ProfileGuard>
     </RegistryContext.Provider>
   );
 }

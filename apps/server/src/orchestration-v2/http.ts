@@ -1,3 +1,4 @@
+import * as ProfileAccess from "../fork/localProfiles/ProfileAccess.ts";
 import {
   AuthOrchestrationReadScope,
   EnvironmentHttpApi,
@@ -70,6 +71,7 @@ export const layer = HttpApiBuilder.group(
   "orchestration",
   Effect.fnUntraced(function* (handlers) {
     const sql = yield* SqlClient.SqlClient;
+    const hostProfiles = yield* ProfileAccess.load;
     const environment = yield* ServerEnvironment.ServerEnvironmentIdentity;
     const threadManagement = yield* ThreadManagementService.ThreadManagementService;
     const applicationEvents = yield* OrchestrationEventStore.OrchestrationEventStore;
@@ -95,6 +97,7 @@ export const layer = HttpApiBuilder.group(
 
     const loadShellSnapshot = Effect.fn("http.orchestration.loadShellSnapshot")(
       function* (options: {
+        readonly canRead: ProfileAccess.Access["filter"];
         readonly omitIdleSubagents: boolean;
         readonly omitOlderSettled: boolean;
         readonly compactShell: boolean;
@@ -102,6 +105,7 @@ export const layer = HttpApiBuilder.group(
       }) {
         const { snapshot } = yield* loadSubscriberShellSnapshot({
           sql,
+          canRead: options.canRead,
           listShellIndex: threadManagement.listActiveShellIndex(),
           readThreads: (threadIds) =>
             threadManagement.readShellSnapshot({
@@ -124,18 +128,23 @@ export const layer = HttpApiBuilder.group(
     );
 
     // A client that holds rows names their cursor; a small answer tells it to keep them.
-    const answerShellSnapshot = Effect.fn("http.orchestration.answerShellSnapshot")((query: {
-      readonly omitIdleSubagents?: string;
-      readonly omitOlderSettled?: string;
-      readonly resumeFrom?: string;
-      readonly compactShell?: string;
-      readonly compactIds?: string;
-    }) => {
+    const answerShellSnapshot = Effect.fn("http.orchestration.answerShellSnapshot")((
+      query: {
+        readonly omitIdleSubagents?: string;
+        readonly omitOlderSettled?: string;
+        readonly resumeFrom?: string;
+        readonly compactShell?: string;
+        readonly compactIds?: string;
+      },
+      canRead: ProfileAccess.Access["filter"],
+    ) => {
       const resumeFrom = query.resumeFrom === undefined ? Number.NaN : Number(query.resumeFrom);
       return loadShellUnlessResumable({
         events: applicationEvents,
-        resumeFrom: Number.isSafeInteger(resumeFrom) && resumeFrom >= 0 ? resumeFrom : undefined,
+        resumeFrom:
+          !canRead && Number.isSafeInteger(resumeFrom) && resumeFrom >= 0 ? resumeFrom : undefined,
         loadSnapshot: loadShellSnapshot({
+          canRead,
           omitIdleSubagents: query.omitIdleSubagents === "1",
           omitOlderSettled: query.omitOlderSettled === "1",
           compactShell: query.compactShell === "1",
@@ -213,8 +222,9 @@ export const layer = HttpApiBuilder.group(
         "shellSnapshot",
         Effect.fn("environment.orchestration.shellSnapshot")(function* (args) {
           yield* annotateEnvironmentRequest(args.endpoint.identifier);
-          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
-          return yield* answerShellSnapshot(args.query).pipe(
+          const principal = yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          const access = ProfileAccess.forSession(hostProfiles, principal.sessionId);
+          return yield* answerShellSnapshot(args.query, access.filter).pipe(
             traceLocalHandlerWork,
             Effect.catch((cause) =>
               failEnvironmentInternal("orchestration_snapshot_failed", cause),
@@ -226,7 +236,10 @@ export const layer = HttpApiBuilder.group(
         "threadSnapshot",
         Effect.fn("environment.orchestration.threadSnapshot")(function* (args) {
           yield* annotateEnvironmentRequest(args.endpoint.identifier);
-          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          const principal = yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          const access = ProfileAccess.forSession(hostProfiles, principal.sessionId);
+          if (!access.canRead(args.params.threadId))
+            return yield* failEnvironmentNotFound("thread_not_found");
           const body = yield* loadThreadSnapshot(
             args.params.threadId,
             "orchestration_thread_snapshot_failed",
@@ -251,7 +264,10 @@ export const layer = HttpApiBuilder.group(
         "threadTranscript",
         Effect.fn("environment.orchestration.threadTranscript")(function* (args) {
           yield* annotateEnvironmentRequest(args.endpoint.identifier);
-          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          const principal = yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          const access = ProfileAccess.forSession(hostProfiles, principal.sessionId);
+          if (!access.canRead(args.params.threadId))
+            return yield* failEnvironmentNotFound("thread_not_found");
           return yield* threadManagement.getThreadTranscript(args.params.threadId).pipe(
             Effect.provideService(ServerEnvironment.ServerEnvironmentIdentity, environment),
             traceLocalHandlerWork,
@@ -276,7 +292,10 @@ export const layer = HttpApiBuilder.group(
         "threadBoundedSnapshot",
         Effect.fn("environment.orchestration.threadBoundedSnapshot")(function* (args) {
           yield* annotateEnvironmentRequest(args.endpoint.identifier);
-          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          const principal = yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          const access = ProfileAccess.forSession(hostProfiles, principal.sessionId);
+          if (!access.canRead(args.params.threadId))
+            return yield* failEnvironmentNotFound("thread_not_found");
           const deferWork = args.query.deferWork === "1";
           const compactTurnItems = args.query.compactTurnItems === "1";
           const dedupeBodies = args.query.dedupeBodies === "1";
@@ -333,7 +352,10 @@ export const layer = HttpApiBuilder.group(
         "threadHistoryPage",
         Effect.fn("environment.orchestration.threadHistoryPage")(function* (args) {
           yield* annotateEnvironmentRequest(args.endpoint.identifier);
-          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          const principal = yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          const access = ProfileAccess.forSession(hostProfiles, principal.sessionId);
+          if (!access.canRead(args.params.threadId))
+            return yield* failEnvironmentNotFound("thread_not_found");
           const decoded = Result.try(() => decodeThreadHistoryCursor(args.query.cursor));
           if (Result.isFailure(decoded)) {
             const cause = decoded.failure;

@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, expect, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { HostEnabled, Identity } from "@t3tools/shared/fork/profileGitHub"; // fork: local profiles
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -12,6 +13,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { ChildProcessSpawner } from "effect/process";
@@ -53,6 +55,52 @@ const captureProcessResult = (
   );
 
 describe("VcsProcess.run", () => {
+  it.effect("routes profile GitHub HTTPS and SSH via a private command-scoped endpoint only", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "2code-profile-git-" });
+      const git = (...args: string[]) =>
+        run({
+          ...baseInput,
+          cwd,
+          args,
+          env: {
+            GIT_CONFIG_GLOBAL: path.join(cwd, "no-user-config"),
+            GIT_CONFIG_NOSYSTEM: "1",
+            GIT_ALLOW_PROTOCOL: "http",
+            GIT_TERMINAL_PROMPT: "0",
+          },
+        });
+      const url = (remote: string) =>
+        git("ls-remote", "--get-url", remote).pipe(Effect.map((result) => result.stdout.trim()));
+      const active = Effect.provideService(Identity, {
+        id: "alice",
+        login: "alice",
+        token: Effect.succeed(Redacted.make("test-github-secret")),
+      });
+      yield* git("init");
+      yield* git("remote", "add", "origin", "git@github.com:org/repo.git");
+      yield* git("config", "url.git@github.com:.insteadOf", "https://github.com/");
+      expect(yield* url("origin")).toBe("git@github.com:org/repo.git");
+      for (const remote of [
+        "origin",
+        "https://github.com/org/repo.git",
+        "ssh://git@github.com/org/repo.git",
+      ]) {
+        const target = yield* url(remote).pipe(active);
+        expect(target).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f-]+\/org\/repo\.git$/u);
+      }
+      const other = "https://github.com.example.test/org/repo.git";
+      expect(yield* url(other).pipe(active)).toBe(other);
+      expect(yield* url("origin")).toBe("git@github.com:org/repo.git");
+      const failed = yield* git("ls-remote", "origin").pipe(
+        Effect.provideService(HostEnabled, () => true),
+        Effect.flip,
+      );
+      expect(failed).toMatchObject({ _tag: "VcsProcessExitError", exitCode: 128 });
+    }).pipe(Effect.provide(NodeServices.layer), provideLive),
+  );
   it.effect("explains a locked Git index and allows restore after the lock is released", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

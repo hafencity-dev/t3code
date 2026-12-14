@@ -13280,5 +13280,20 @@
   ],
   "21b356f469c39669": "읽지 않음",
   "32f0cde520fa2f89": "자동화 열기",
-  "6d8d2fbc71fc7154": "2code, 스레드"
+  "6d8d2fbc71fc7154": "2code, 스레드",
+  "ccd29acca24862f0": "Close and reopen the app to finish switching profiles.",
+  "15d50c784445e1d1": "Checking your profile with the host…",
+  "3788ba6bc2ca8d19": "Continue without offline profiles",
+  "6aba58b2906b8eba": "Profile password",
+  "23c95ba72383cdb2": "Couldn't update the profile.",
+  "efc2f28d2dbd72c9": "Couldn't load profiles.",
+  "6d60d689f775a098": "Chat profiles",
+  "55a12bf656a87f0c": "Original chats",
+  "11df87d172b810ef": ["Lock ", ["name"]],
+  "f906018e9d095bc4": ["Unlock ", ["name"]],
+  "b32bbc82c53b6f58": "Switching profiles requires reopening the app.",
+  "1435c2f0a80e3c0c": "Switching profiles. Reopen the app if it doesn't restart.",
+  "3a97b07ab2fc6274": "Switching or locking restarts this app. Running chats continue on the host.",
+  "02cbc2cf1c49a7a2": "Lock",
+  "7b0aa21dde485b57": "Open"
 }

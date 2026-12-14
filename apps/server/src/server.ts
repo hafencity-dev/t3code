@@ -197,6 +197,8 @@ import * as DirectEndpoints from "./environment/DirectEndpoints.ts";
 import * as RemoteOpenTargets from "./environment/RemoteOpenTargets.ts";
 import * as AuthHttp from "./auth/http.ts";
 import * as ReplayMarkers from "./auth/replayMarkers.ts";
+import { HostEnabled } from "@t3tools/shared/fork/profileGitHub";
+import { makeLocalProfiles } from "./fork/localProfiles/LocalProfiles.ts";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as CodexManagedTokenBroker from "./provider/CodexManagedTokenBroker.ts";
 import * as WebhookRoute from "./scheduledTasks/webhookRoute.ts";
@@ -1468,6 +1470,16 @@ const layerMakeServer = Layer.unwrap(
       Layer.provideMerge(FetchHttpClient.layer),
       Layer.provide(VcsProcess.layer),
       Layer.provideMerge(AgentScopeLive.layer),
+      Layer.provide(
+        Layer.effect(
+          HostEnabled,
+          Effect.gen(function* () {
+            const secrets = yield* ServerSecretStore.ServerSecretStore;
+            return (yield* Effect.promise(() => makeLocalProfiles(config.stateDir, secrets)))
+              .enabled;
+          }),
+        ).pipe(Layer.provide(ServerSecretStore.layer)),
+      ),
       Layer.provideMerge(layerPlatformServices),
       Layer.provideMerge(FeatureFlags.layer),
       Layer.provide(Layer.succeed(HostProcess.InvokedAs, invokedAs)),

@@ -38,6 +38,7 @@ import { RunningThreadKeepAlive } from "../components/desktop/RunningThreadKeepA
 import { ReopenClosedViewShortcut } from "../components/ReopenClosedViewShortcut";
 import { isShellLessPage } from "../components/sidebar/mainAppLocation";
 import { ProjectCloneToastCoordinator } from "../components/ProjectCloneToastCoordinator";
+import { LocalProfileGuard } from "../components/localProfiles/LocalProfileGuard"; // fork: local profiles
 import { ProviderAccountsAutoSwitchHost } from "../components/accountSwitcher/AutoSwitchSubscription"; // fork: provider accounts
 import { ConnectDeviceApprovalCoordinator } from "../components/ConnectDeviceApprovalCoordinator";
 import { ChatGptWelcomeCoordinator } from "../components/settings/ChatGptWelcomeCoordinator";
@@ -235,7 +236,7 @@ function RootRouteBranch() {
   );
 
   return (
-    <>
+    <LocalProfileGuard>
       <ChatGptWelcomeCoordinator />
       {/* Outside the Welcome/app branch: leaving Welcome remounts that subtree, which would drop
           an activation in flight, such as the one that opens a project from Welcome. */}
@@ -261,7 +262,7 @@ function RootRouteBranch() {
       )}
       {/* Above both shells and the router, so drafts survive navigation, including to /welcome. */}
       <ThemeEditorHost />
-    </>
+    </LocalProfileGuard>
   );
 }
 

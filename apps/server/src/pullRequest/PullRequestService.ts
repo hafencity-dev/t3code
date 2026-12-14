@@ -1,3 +1,5 @@
+import { Current as githubProfile } from "@t3tools/shared/fork/profileGitHub";
+import { connectionCaches } from "../fork/localProfiles/ConnectionCaches.ts";
 import { isSshRemoteUrl } from "@t3tools/shared/sourceControl";
 import { parseDiffFilePaths } from "@t3tools/source-control-core/server/diffFileRevisions";
 import * as Cache from "effect/Cache";
@@ -3587,6 +3589,7 @@ export const make = Effect.gen(function* () {
     codec: Schema.Codec<A, string>,
     read: Effect.Effect<A, PullRequestError>,
   ) {
+    if ((yield* githubProfile) !== null) return yield* read;
     const project = yield* requireProject(input);
     const key = [
       operation,
@@ -5009,4 +5012,4 @@ export const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(PullRequestService, make);
+export const layer = Layer.effect(PullRequestService, connectionCaches(make));

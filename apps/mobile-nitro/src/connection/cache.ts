@@ -1,3 +1,4 @@
+import { localProfiles } from "../platform/localProfiles.ts"; // fork: local profiles
 import {
   ORCHESTRATION_CACHE_SCHEMA_VERSION,
   Persistence,
@@ -85,7 +86,8 @@ function makeStoredServerConfigEncoder() {
 
 /** Files under the app's cache directory, one folder per environment. */
 const paths = {
-  environment: (environmentId: EnvironmentId) => encodeURIComponent(environmentId),
+  environment: (environmentId: EnvironmentId) =>
+    localProfiles.key(encodeURIComponent(environmentId)),
   shell: (environmentId: EnvironmentId) => `${paths.environment(environmentId)}/shell.json`,
   serverConfig: (environmentId: EnvironmentId) =>
     `${paths.environment(environmentId)}/server-config.json`,
@@ -94,8 +96,8 @@ const paths = {
 };
 
 const sharedQueryStore = createEnvironmentQueryStore({
-  readFile: (path) => t3Platform().readCacheFile(path),
-  writeFile: (path, contents) => t3Platform().writeCacheFile(path, contents),
+  readFile: (path) => t3Platform().readCacheFile(localProfiles.key(path)),
+  writeFile: (path, contents) => t3Platform().writeCacheFile(localProfiles.key(path), contents),
   waitUntilIdle: waitUntilScrollIdle,
 });
 
@@ -155,21 +157,24 @@ export const layer = Layer.sync(Persistence.EnvironmentCacheStore, () => {
   const threadWriteOrder = makeThreadCacheWriteOrder();
   return Persistence.EnvironmentCacheStore.of({
     loadShell: Effect.fn("NitroCache.loadShell")((environmentId) =>
-      loadRecord({
-        path: paths.shell(environmentId),
-        operation: "load-shell",
-        decode: decodeStoredShellSnapshot,
-        select: (stored) =>
-          stored.environmentId === environmentId
-            ? Option.some(
-                stored.origin === undefined
-                  ? stored.snapshot
-                  : { ...stored.snapshot, origin: stored.origin },
-              )
-            : Option.none(),
-      }),
+      localProfiles.profiled(environmentId)
+        ? Effect.succeedNone
+        : loadRecord({
+            path: paths.shell(environmentId),
+            operation: "load-shell",
+            decode: decodeStoredShellSnapshot,
+            select: (stored) =>
+              stored.environmentId === environmentId
+                ? Option.some(
+                    stored.origin === undefined
+                      ? stored.snapshot
+                      : { ...stored.snapshot, origin: stored.origin },
+                  )
+                : Option.none(),
+          }),
     ),
     saveShell: Effect.fn("NitroCache.saveShell")(function* (environmentId, snapshot, origin) {
+      if (localProfiles.profiled(environmentId)) return;
       yield* waitUntilScrollIdle;
       const encoded = yield* encodeShell({
         schemaVersion: ORCHESTRATION_CACHE_SCHEMA_VERSION,
@@ -180,17 +185,20 @@ export const layer = Layer.sync(Persistence.EnvironmentCacheStore, () => {
       yield* write(paths.shell(environmentId), encoded, "save-shell");
     }),
     loadThread: Effect.fn("NitroCache.loadThread")((environmentId, threadId) =>
-      loadRecord({
-        path: paths.thread(environmentId, threadId),
-        operation: "load-thread",
-        decode: decodeStoredThreadSnapshot,
-        select: (stored) =>
-          stored.environmentId === environmentId && stored.threadId === threadId
-            ? Option.some(stored.snapshot)
-            : Option.none(),
-      }),
+      localProfiles.profiled(environmentId)
+        ? Effect.succeedNone
+        : loadRecord({
+            path: paths.thread(environmentId, threadId),
+            operation: "load-thread",
+            decode: decodeStoredThreadSnapshot,
+            select: (stored) =>
+              stored.environmentId === environmentId && stored.threadId === threadId
+                ? Option.some(stored.snapshot)
+                : Option.none(),
+          }),
     ),
     saveThread: Effect.fn("NitroCache.saveThread")(function* (environmentId, snapshot) {
+      if (localProfiles.profiled(environmentId)) return;
       const threadId = snapshot.projection.thread.id;
       const isLatest = threadWriteOrder.beginSave(environmentId, threadId);
       yield* waitUntilScrollIdle;

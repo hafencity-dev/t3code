@@ -74,6 +74,7 @@ import {
 } from "../git/remoteRefs.ts";
 import { makeIsServerInternalPath } from "../auth/serverInternalPaths.ts";
 import * as ServerConfig from "../config.ts";
+import { profileGitArgs } from "../fork/localProfiles/ProfileGit.ts"; // fork: local profiles
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 
 const CHECKPOINT_REFS_PREFIX_SLASH = `${CHECKPOINT_REFS_PREFIX}/`;
@@ -1618,7 +1619,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           Object.assign(env, gitConfigEnv(env, `hook.${name}.enabled`, "false", hostPlatform));
         }
         // On the command line, which every Git reads and which wins over all other configuration.
-        const spawnArgs =
+        const hookArgs =
           limits === undefined
             ? commandInput.args
             : ["-c", `core.hooksPath=${limits.hooksPath}`, ...commandInput.args];
@@ -1630,6 +1631,15 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             detail: "Failed to spawn Git process.",
             cause,
           });
+        const spawnArgs = yield* profileGitArgs(hookArgs, (args) =>
+          executeRaw({
+            operation: "GitVcsDriver.readProfileRemotes",
+            cwd: commandInput.cwd,
+            ...(commandInput.env ? { env: commandInput.env } : {}),
+            args,
+            allowNonZeroExit: true,
+          }),
+        ).pipe(Effect.mapError(spawnError));
         // cmd wrappers truncate multiline commits; leave git.cmd handling to Node lookup.
         const executable = resolved.shell ? "git" : resolved.command;
         const child = yield* commandSpawner

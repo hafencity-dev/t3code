@@ -1,3 +1,4 @@
+import { localProfiles } from "../persistence/local-profiles"; // fork: local profiles
 import {
   makeThreadTriageOutboxStore,
   ThreadTriageOutboxStorageError,
@@ -8,7 +9,7 @@ import { writeFileAtomically } from "../lib/atomic-file";
 
 async function outboxFile() {
   const { File, Paths } = await import("expo-file-system");
-  return new File(Paths.document, "thread-triage-outbox.json");
+  return new File(Paths.document, localProfiles.key("thread-triage-outbox.json"));
 }
 
 // This process is the file's only writer, so once read, memory matches the file and the read

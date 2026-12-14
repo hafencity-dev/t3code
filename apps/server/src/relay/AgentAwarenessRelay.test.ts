@@ -163,6 +163,7 @@ describe("startup agent activity", () => {
 
 const makeTestRelay = Effect.fnUntraced(function* (
   options: {
+    readonly canPublish?: (threadId: ThreadId) => boolean;
     readonly respond?: (attempt: number) => Response;
     readonly failSecretRead?: (name: string) => boolean;
     readonly linked?: boolean;
@@ -311,7 +312,7 @@ const makeTestRelay = Effect.fnUntraced(function* (
     updatedAt: NOW,
     deletedAt: null,
   });
-  const relay = yield* AgentAwarenessRelay.make.pipe(
+  const relay = yield* AgentAwarenessRelay.make(options.canPublish ?? (() => true)).pipe(
     Effect.provide(EnvironmentKeys.layer),
     Effect.provideService(ServerSecretStore.ServerSecretStore, secrets),
     Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
@@ -353,6 +354,16 @@ const makeTestRelay = Effect.fnUntraced(function* (
 });
 
 describe("AgentAwarenessRelay", () => {
+  it.effect("does not publish a private thread or a tombstone to the host's relay", () =>
+    Effect.gen(function* () {
+      const { relay, publications, shellReads } = yield* makeTestRelay({ canPublish: () => false });
+      yield* relay.publishThread(THREAD_ID);
+      yield* relay.drain;
+      assert.deepEqual(publications, []);
+      assert.deepEqual(shellReads, []);
+    }),
+  );
+
   it.effect("publishes the parent as needing approval while its subagent waits", () =>
     Effect.gen(function* () {
       const shells = yield* Ref.make(

@@ -1,3 +1,4 @@
+import * as ThreadOwnership from "../fork/profileOwnership/ThreadOwnership.ts"; // fork: host profiles
 import {
   IsoDateTime,
   MessageId,
@@ -100,6 +101,7 @@ const SearchRequest = Schema.Struct({
   projectIds: Schema.NullOr(TokenList),
   /** Threads the caller already lists, left out before the hit limit. */
   excludedThreadIds: TokenList,
+  owner: Schema.optionalKey(Schema.String), // fork: host profiles
 });
 const SearchRow = Schema.Struct({
   messageId: MessageId,
@@ -366,6 +368,14 @@ export function buildSearchSnippet(text: string, matchStart: number): string {
   return `${start > 0 ? "…" : ""}${shown.slice(0, end)}${cut ? "…" : ""}`;
 }
 
+// fork: restrict both message and title candidates before limits and ranking.
+const ownedBy = (sql: SqlClient.SqlClient, owner: string | undefined) =>
+  owner === undefined
+    ? sql``
+    : sql`AND COALESCE((
+    SELECT profile_id FROM fork_profile_thread_owners AS o WHERE o.thread_id = threads.thread_id
+  ), 'legacy') = ${owner}`;
+
 // Filter hidden subagents and side chats before the hit limit; JS checks word starts and ranking.
 // Both paths narrow Latin tokens with Latin-1 and Extended-A/B/Additional accent variants.
 // Without FTS5 trigrams, or for two-character CJK words, scan the same eligible messages;
@@ -379,6 +389,7 @@ export const messageHitsQuery = (
     hitLimit,
     projectIds,
     excludedThreadIds,
+    owner,
   }: typeof SearchRequest.Encoded,
 ) => sql`
     WITH eligible AS MATERIALIZED (
@@ -387,6 +398,7 @@ export const messageHitsQuery = (
       INNER JOIN projection_projects AS projects
         ON projects.project_id = threads.project_id
       WHERE ${searchableThreadCondition(sql, "threads")}
+        ${ownedBy(sql, owner)}
         AND projects.deleted_at IS NULL
         ${projectIds === null ? sql`` : sql`AND threads.project_id IN (SELECT value FROM json_each(${projectIds}))`}
         AND threads.thread_id NOT IN (SELECT value FROM json_each(${excludedThreadIds}))
@@ -581,6 +593,7 @@ const isUntouchedAutomated = (
 /** @public */
 export const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const ownership = yield* ThreadOwnership.load; // fork: host profiles
 
   const searchRows = SqlSchema.findAll({
     Request: SearchRequest,
@@ -620,9 +633,9 @@ export const make = Effect.gen(function* () {
   });
 
   const titleCandidates = SqlSchema.findAll({
-    Request: Schema.Struct({ projectId: Schema.NullOr(ProjectId) }),
+    Request: Schema.Struct({ projectId: Schema.NullOr(ProjectId), owner: Schema.String }),
     Result: TitleCandidateRow,
-    execute: ({ projectId }) => sql`
+    execute: ({ projectId, owner }) => sql`
       SELECT
         threads.payload_json AS thread,
         projects.title AS "projectTitle"
@@ -630,6 +643,7 @@ export const make = Effect.gen(function* () {
       INNER JOIN projection_projects AS projects
         ON projects.project_id = threads.project_id
       WHERE ${searchableThreadCondition(sql, "threads")}
+        ${ownedBy(sql, owner)}
         AND projects.deleted_at IS NULL
         ${projectId === null ? sql`` : sql`AND threads.project_id = ${projectId}`}
     `,
@@ -638,10 +652,11 @@ export const make = Effect.gen(function* () {
   const olderSettledTitleCandidates = SqlSchema.findAll({
     Request: Schema.Struct({
       before: Schema.String,
+      owner: Schema.String,
       projectIds: Schema.NullOr(TokenList),
     }),
     Result: OlderSettledTitleRow,
-    execute: ({ before, projectIds }) => sql`
+    execute: ({ before, projectIds, owner }) => sql`
       SELECT
         threads.thread_id AS id,
         json_extract(threads.payload_json, '$.title') AS title,
@@ -659,6 +674,7 @@ export const make = Effect.gen(function* () {
       INNER JOIN projection_projects AS projects
         ON projects.project_id = threads.project_id
       WHERE ${searchableThreadCondition(sql, "threads")}
+        ${ownedBy(sql, owner)}
         AND projects.deleted_at IS NULL
         AND json_extract(threads.payload_json, '$.settledOverride') = 'settled'
         AND json_extract(threads.payload_json, '$.settledAt') < ${before}
@@ -669,15 +685,17 @@ export const make = Effect.gen(function* () {
   const olderSettledIds = SqlSchema.findAll({
     Request: Schema.Struct({
       before: Schema.String,
+      owner: Schema.String,
       threadIds: TokenList,
       projectIds: Schema.NullOr(TokenList),
     }),
     Result: Schema.Struct({ id: ThreadId }),
-    execute: ({ before, threadIds, projectIds }) => sql`
+    execute: ({ before, threadIds, projectIds, owner }) => sql`
       SELECT threads.thread_id AS id
       FROM orchestration_v2_projection_threads AS threads
       WHERE threads.thread_id IN (SELECT value FROM json_each(${threadIds}))
         AND ${searchableThreadCondition(sql, "threads")}
+        ${ownedBy(sql, owner)}
         AND json_extract(threads.payload_json, '$.settledOverride') = 'settled'
         AND json_extract(threads.payload_json, '$.settledAt') < ${before}
         AND (${projectIds} IS NULL
@@ -734,6 +752,7 @@ export const make = Effect.gen(function* () {
         if (messageSearch === null) return [];
         return yield* searchRows({
           ...messageSearch,
+          owner: yield* ownership.caller,
           projectIds: input.projectIds,
           excludedThreadIds: [...(input.excludedThreadIds ?? [])],
         });
@@ -863,7 +882,9 @@ export const make = Effect.gen(function* () {
     const now = DateTime.toEpochMillis(yield* DateTime.now);
     // Agents call this rarely, and a project has hundreds of threads, not
     // millions, so ranking every active thread in memory stays cheap.
-    const candidates = yield* read(titleCandidates({ projectId: input.projectId ?? null }));
+    const candidates = yield* read(
+      titleCandidates({ projectId: input.projectId ?? null, owner: yield* ownership.caller }),
+    );
     const titleById = new Map(candidates.map((row) => [row.thread.id, row.thread.title] as const));
     const titleRanked = yield* rankTitles({
       candidates,
@@ -933,7 +954,11 @@ export const make = Effect.gen(function* () {
     const normalizedQuery = foldSearchQuery(query);
     const now = DateTime.toEpochMillis(yield* DateTime.now);
     const candidates = yield* read(
-      olderSettledTitleCandidates({ before, projectIds: projectIds ?? null }),
+      olderSettledTitleCandidates({
+        before,
+        projectIds: projectIds ?? null,
+        owner: yield* ownership.caller,
+      }),
     );
     const ranked = yield* rankTitles({
       candidates,
@@ -978,6 +1003,7 @@ export const make = Effect.gen(function* () {
         : new Set(
             (yield* read(
               olderSettledIds({
+                owner: yield* ownership.caller,
                 before,
                 threadIds: messageCandidates,
                 projectIds: projectIds ?? null,

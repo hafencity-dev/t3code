@@ -1,3 +1,4 @@
+import { localProfiles } from "../platform/localProfiles.ts"; // fork: local profiles
 import { useAtomValue } from "@effect/atom-react";
 import {
   COMPOSER_CONTEXT_MAX_RECORDS,
@@ -16,7 +17,7 @@ import { appAtomRegistry } from "./registry.ts";
  * chips name, kept as a file beside the environment caches so a draft survives leaving the thread
  * and relaunching. Attachments stay in `composerAttachments.ts`.
  */
-const DRAFTS_FILE = "composer-drafts.json";
+const DRAFTS_FILE = localProfiles.key("composer-drafts.json");
 const SAVE_DELAY_MS = 300;
 
 export interface ComposerDraft {

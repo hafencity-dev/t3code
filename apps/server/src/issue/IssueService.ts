@@ -1,3 +1,4 @@
+import { connectionCaches } from "../fork/localProfiles/ConnectionCaches.ts";
 // A project bound to a standalone tracker (Linear) in settings lists it beside its git host's.
 // References outside the project's own repositories (upstream and fork) may be read on the host,
 // but every write must pass through requireWritable.
@@ -1078,4 +1079,4 @@ const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(IssueService, make);
+export const layer = Layer.effect(IssueService, connectionCaches(make));

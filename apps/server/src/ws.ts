@@ -1,3 +1,6 @@
+import { profileWorkflows } from "./fork/localProfiles/ProfileWorkflows.ts";
+import { forConnection } from "./fork/localProfiles/ConnectionCaches.ts";
+import * as ProfileAccess from "./fork/localProfiles/ProfileAccess.ts";
 import * as Cause from "effect/Cause";
 import {
   AgentToolsListError,
@@ -1693,17 +1696,20 @@ const shellReads = new WeakMap<
 >();
 
 export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subscribeShell")(
-  function* (input: {
-    readonly afterSequence?: number;
-    readonly httpSnapshotFallback?: true;
-    readonly knownProjectIdentities?: string;
-    readonly requestCompletionMarker?: boolean;
-    readonly omitIdleSubagents?: boolean;
-    readonly omitOlderSettled?: boolean;
-    readonly compactShell?: boolean;
-    readonly compactIds?: boolean;
-    readonly acceptShellDeltas?: boolean;
-  }) {
+  function* (
+    input: {
+      readonly afterSequence?: number;
+      readonly httpSnapshotFallback?: true;
+      readonly knownProjectIdentities?: string;
+      readonly requestCompletionMarker?: boolean;
+      readonly omitIdleSubagents?: boolean;
+      readonly omitOlderSettled?: boolean;
+      readonly compactShell?: boolean;
+      readonly compactIds?: boolean;
+      readonly acceptShellDeltas?: boolean;
+    },
+    canRead?: (id: string) => boolean,
+  ) {
     const sql = yield* SqlClient.SqlClient;
     const threadManagement = yield* ThreadManagementService.ThreadManagementService;
     const applicationEvents = yield* OrchestrationEventStore.OrchestrationEventStore;
@@ -1732,6 +1738,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
     );
     const loadSnapshot = Effect.fn("ws.orchestrationV2.loadShellSnapshot")(function* () {
       const forSubscriber = yield* loadSubscriberShellSnapshot({
+        canRead,
         sql,
         listShellIndex: threadManagement.listActiveShellIndex(),
         readThreads: (threadIds) =>
@@ -1934,7 +1941,7 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
     };
 
     const stream = yield* Effect.gen(function* () {
-      if (input.afterSequence === undefined) {
+      if (canRead || input.afterSequence === undefined) {
         const loaded = yield* loadSnapshot();
         return composeShellStreamWithEnrichment({
           initial: initialSnapshotItems(loaded),
@@ -2065,10 +2072,13 @@ export const layerWsRpc = (
   settingsClient: ServerSettings.SettingsClient,
   /** Set for a socket from this machine or over Tailscale: its uploads may pass the usual cap. */
   directFileAttachments?: ExecutionEnvironmentCapabilities["fileAttachments"],
+  profileAccess?: ProfileAccess.Access,
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
       const currentSessionId = currentSession.sessionId;
+      const access =
+        profileAccess ?? ProfileAccess.forSession(yield* ProfileAccess.load, currentSessionId);
       const sql = yield* SqlClient.SqlClient;
       const threadManagement = yield* ThreadManagementService.ThreadManagementService;
       const intakeContext = yield* Effect.context<
@@ -2131,7 +2141,7 @@ export const layerWsRpc = (
       const threadViewers = yield* ThreadViewers.ThreadViewers;
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
-      const workflows = yield* Workflows.Workflows;
+      const workflows = profileWorkflows(yield* Workflows.Workflows, access);
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
       // The service's messages are built from its own attributes, so they are safe to send.
       const toWorkflowRequestError = (error: Workflows.WorkflowError) =>
@@ -2139,11 +2149,21 @@ export const layerWsRpc = (
       const secretRequests = yield* SecretRequests.SecretRequests;
       const feedbackStore = yield* FeedbackStore.FeedbackStore;
       const guestShares = yield* GuestShareService.GuestShareService;
-      const pullRequests = yield* PullRequestService.PullRequestService;
-      const issues = yield* IssueService.IssueService;
+      const pullRequests = yield* forConnection(
+        yield* PullRequestService.PullRequestService,
+        access.snapshot.enabled,
+      ).pipe(access.provide);
+      const issues = yield* forConnection(
+        yield* IssueService.IssueService,
+        access.snapshot.enabled,
+      ).pipe(access.provide);
       const threadIssues = yield* ThreadIssueService.ThreadIssueService;
       const issueTrackers = yield* IssueTrackerConnections.IssueTrackerConnections;
-      const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
+      const reviewGuides = yield* forConnection(
+        yield* PullRequestReviewGuideService.PullRequestReviewGuideService,
+        access.snapshot.enabled,
+        Context.make(PullRequestService.PullRequestService, pullRequests),
+      ).pipe(access.provide);
       const pullRequestSync = yield* PullRequestSyncReactor.PullRequestSyncReactor;
       const deviceService = yield* DeviceService.DeviceService;
       const deviceHostContext =
@@ -2564,6 +2584,7 @@ export const layerWsRpc = (
         });
 
         return {
+          localProfiles: access.snapshot,
           environment:
             directFileAttachments && environment.capabilities.fileAttachments !== undefined
               ? {
@@ -2692,7 +2713,7 @@ export const layerWsRpc = (
             schemaVersion: threads.schemaVersion,
             snapshotSequence,
             projects: enriched.projects,
-            threads: threads.archivedThreads,
+            threads: access.rows(threads.archivedThreads),
             ...(input.compactShell === true ? { compactShell: true as const } : {}),
             ...(input.compactIds === true ? { idTable: true as const } : {}),
           } as const;
@@ -2722,7 +2743,10 @@ export const layerWsRpc = (
               (cause) => new OrchestrationV2GetShellSnapshotError({ message, cause }),
             ),
           );
-          return { snapshotSequence, threads: [...threads.threads, ...threads.archivedThreads] };
+          return {
+            snapshotSequence,
+            threads: access.rows([...threads.threads, ...threads.archivedThreads]),
+          };
         },
       );
 
@@ -2777,6 +2801,7 @@ export const layerWsRpc = (
       const forkHandlers = ServerForkRpcGroup.of({
         ...workingCopyHandlers,
         ...providerAccountHandlers,
+        ...access.handlers,
       });
       const handlers = ServerCoreRpcGroup.of({
         [WS_METHODS.issuesList]: (input) => issues.list(input),
@@ -2785,7 +2810,10 @@ export const layerWsRpc = (
         [WS_METHODS.issuesComments]: (input) => issues.comments(input),
         [WS_METHODS.issuesTemplates]: (input) => issues.templates(input),
         [WS_METHODS.issuesCandidates]: (input) => issues.candidates(input),
-        [WS_METHODS.issuesLinkedThreads]: (input) => threadIssues.linkedThreads(input),
+        [WS_METHODS.issuesLinkedThreads]: (input) =>
+          threadIssues
+            .linkedThreads(input)
+            .pipe(Effect.map((result) => ({ ...result, threads: access.rows(result.threads) }))),
         [WS_METHODS.issuesCreate]: (input) => issues.create(input),
         [WS_METHODS.issuesComment]: (input) => issues.comment(input),
         [WS_METHODS.issuesUpdate]: (input) => issues.update(input),
@@ -2829,7 +2857,7 @@ export const layerWsRpc = (
                             currentSession.scopes.includes(AuthProvidersManageScope),
                         },
                       )
-                  ).pipe(Effect.provide(intakeContext)),
+                  ).pipe(Effect.provide(intakeContext), access.provide),
                 )
                 .pipe(
                   Effect.tap((result) =>
@@ -2931,7 +2959,7 @@ export const layerWsRpc = (
             })),
           ),
         [ORCHESTRATION_V2_WS_METHODS.getThreadLinkMetadata]: (input) =>
-          threadManagement.getThreadLinkMetadata(input.threadIds).pipe(
+          threadManagement.getThreadLinkMetadata(input.threadIds.filter(access.canRead)).pipe(
             Effect.mapError(
               (cause) =>
                 new OrchestrationV2GetShellSnapshotError({
@@ -2941,7 +2969,7 @@ export const layerWsRpc = (
             ),
           ),
         [ORCHESTRATION_V2_WS_METHODS.getThreadTitles]: (input) =>
-          threadManagement.getThreadTitles(input.threadIds).pipe(
+          threadManagement.getThreadTitles(input.threadIds.filter(access.canRead)).pipe(
             Effect.mapError(
               (cause) =>
                 new OrchestrationV2GetShellSnapshotError({
@@ -2953,7 +2981,12 @@ export const layerWsRpc = (
         [ORCHESTRATION_V2_WS_METHODS.getOlderSettledThreads]: (input) =>
           loadOlderSettledThreadsPage({
             sql,
-            listThreads: threadManagement.listOlderSettledThreads(input),
+            listThreads: threadManagement.listOlderSettledThreads(input).pipe(
+              Effect.map((page) => ({
+                ...page,
+                threadIds: page.threadIds.filter(access.canRead),
+              })),
+            ),
             readThreads: (threadIds) =>
               threadManagement.readShellSnapshot({ location: "active", threadIds }),
             latestSequence: applicationEvents.latestApplicationSequence,
@@ -2973,7 +3006,7 @@ export const layerWsRpc = (
           ),
         [ORCHESTRATION_V2_WS_METHODS.getWorktreeThreadIds]: (input) =>
           taskFolders.worktreeThreadIds(input.worktreePath).pipe(
-            Effect.map((threadIds) => ({ threadIds })),
+            Effect.map((threadIds) => ({ threadIds: threadIds.filter(access.canRead) })),
             Effect.mapError(
               (cause) =>
                 new OrchestrationV2GetShellSnapshotError({
@@ -3147,7 +3180,7 @@ export const layerWsRpc = (
                       createdBy: "user",
                       creationSource: input.creationSource ?? "web",
                     });
-                  }).pipe(Effect.provide(intakeContext)),
+                  }).pipe(Effect.provide(intakeContext), access.provide),
                 )
                 .pipe(
                   // A resumed launch is a retry of one already counted.
@@ -3258,7 +3291,9 @@ export const layerWsRpc = (
             ),
           ),
         [ORCHESTRATION_V2_WS_METHODS.subscribeShell]: (input) =>
-          Stream.unwrap(subscribeOrchestrationV2Shell(input)),
+          Stream.unwrap(subscribeOrchestrationV2Shell(input, access.filter)).pipe(
+            Stream.map(access.shellItem),
+          ),
         [ORCHESTRATION_V2_WS_METHODS.subscribeThread]: (input) =>
           Stream.unwrap(
             Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
@@ -3313,7 +3348,14 @@ export const layerWsRpc = (
           workflowDefinitions.save(input.name, input.source),
         [WS_METHODS.workflowsDeleteDefinition]: (input) => workflowDefinitions.remove(input.name),
         [WS_METHODS.scheduledTasksSubscribe]: (_input) =>
-          scheduledTasks.subscribeList().pipe(Stream.map(withVisibleWebhookUrls)),
+          scheduledTasks.subscribeList().pipe(
+            Stream.map((result) =>
+              withVisibleWebhookUrls({
+                ...result,
+                tasks: result.tasks.filter((task) => access.canReadTask(task.id)),
+              }),
+            ),
+          ),
         [WS_METHODS.scheduledTasksUpsert]: (input) => scheduledTasks.upsert(input),
         [WS_METHODS.scheduledTasksSetEnabled]: (input) =>
           Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
@@ -3910,6 +3952,7 @@ export const layerWsRpc = (
               key === null
                 ? Effect.succeed({ threads: [] })
                 : listLinkedPullRequestThreads(key).pipe(
+                    Effect.map((result) => ({ ...result, threads: access.rows(result.threads) })),
                     Effect.provideService(SqlClient.SqlClient, sql),
                   ),
             ),
@@ -4184,9 +4227,15 @@ export const layerWsRpc = (
               layoutCommandApprovalWrites.set({ projectId: input.projectId, ...approval }),
             { discard: true },
           ).pipe(Effect.andThen(taskFolders.layoutCommands(input.projectId))),
-        [WS_METHODS.attachmentsCreateUploadUrl]: (input) => issueAttachmentUploadUrl(input),
+        [WS_METHODS.attachmentsCreateUploadUrl]: (input) =>
+          issueAttachmentUploadUrl(input).pipe(Effect.tap(access.recordUpload)),
         [WS_METHODS.attachmentsDelete]: (input) => deletePendingAttachment(input.attachmentId),
-        [WS_METHODS.agentSessionsScan]: () => agentSessionScanner.scan,
+        [WS_METHODS.agentSessionsScan]: () =>
+          access.snapshot.enabled
+            ? DateTime.now.pipe(
+                Effect.map((now) => ({ candidates: [], scannedAt: DateTime.formatIso(now) })),
+              )
+            : agentSessionScanner.scan,
         [WS_METHODS.agentSessionsImport]: (input) =>
           agentSessionImporter.importRecentAgentThreads(input),
         [WS_METHODS.assetsCreateUrl]:
@@ -4272,7 +4321,10 @@ export const layerWsRpc = (
             });
           }),
         [WS_METHODS.assetsPersistChatAttachments]: (input) =>
-          persistChatAttachments(input).pipe(Effect.map((attachments) => ({ attachments }))),
+          persistChatAttachments(input).pipe(
+            Effect.tap(access.recordDraft(input.threadId)),
+            Effect.map((attachments) => ({ attachments })),
+          ),
         [WS_METHODS.subscribeVcsBranch]: (input) => vcsStatusBroadcaster.streamBranchStatus(input),
         [WS_METHODS.vcsRefreshBranch]: (input) =>
           vcsStatusBroadcaster.refreshBranchStatus(input).pipe(Effect.asVoid),
@@ -4470,7 +4522,7 @@ export const layerWsRpc = (
               terminalManager.subscribeMetadata((event) => Queue.offer(queue, event)),
               (unsubscribe) => Effect.sync(unsubscribe),
             ),
-          ),
+          ).pipe(Stream.flatMap((event) => Stream.fromIterable(access.terminals(event)))),
         [WS_METHODS.previewOpen]: (input) => previewManager.open(input),
         [WS_METHODS.previewResize]: (input) => previewManager.resize(input),
         [WS_METHODS.previewAdjust]: (input) => previewManager.adjust(input),
@@ -4479,7 +4531,8 @@ export const layerWsRpc = (
         [WS_METHODS.previewClearProfile]: (input) => serverBrowser.clearProfile(input.profileId),
         [WS_METHODS.previewReportProfiles]: (input) => reportProfiles(input),
         [WS_METHODS.previewReportStatus]: (input) => previewManager.reportStatus(input),
-        [WS_METHODS.subscribePreviewEvents]: (_input) => previewManager.events,
+        [WS_METHODS.subscribePreviewEvents]: (_input) =>
+          previewManager.events.pipe(Stream.filter((event) => access.canRead(event.threadId))),
         [WS_METHODS.subscribeHtmlPreviewTheme]: ({ threadId, theme }) =>
           threadViewers.watchPreviewTheme(threadId, theme),
         [WS_METHODS.deviceConfigure]: (input) => deviceService.configure(input),
@@ -4868,6 +4921,7 @@ export const layer = Layer.unwrap(
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
     const sql = yield* SqlClient.SqlClient;
+    const hostProfiles = yield* ProfileAccess.load;
     return HttpRouter.add(
       "GET",
       "/ws",
@@ -4907,6 +4961,7 @@ export const layer = Layer.unwrap(
         }
         const clientAnalyticsProps = readClientAnalyticsProps(request);
         yield* analytics.recordOwners(readClientOwners(request), "client");
+        const access = ProfileAccess.forSession(hostProfiles, session.sessionId);
         const reportProfiles = yield* serverBrowser.profileReporter;
         const ackWindow = parseSocketAckWindow(
           url.value.searchParams.get(SOCKET_ACK_WINDOW_QUERY_PARAM),
@@ -4917,21 +4972,25 @@ export const layer = Layer.unwrap(
             Effect.provideService(RpcServer.Protocol, withOutputWindow(protocol, { ackWindow })),
             Effect.provide(
               Layer.merge(
-                RpcAuthorization.layer(session.scopes, (method, payload) => {
-                  // Anonymous product signal: the feature and its enum variant,
-                  // credited to the connecting client's surface only.
-                  const usage = featureUsage(method, payload);
-                  return usage === undefined
-                    ? Effect.void
-                    : analytics
-                        .record("feature.used", {
-                          ...usage,
-                          ...(clientAnalyticsProps.surface === undefined
-                            ? {}
-                            : { surface: clientAnalyticsProps.surface }),
-                        })
-                        .pipe(Effect.ignore);
-                }),
+                RpcAuthorization.layer(
+                  session.scopes,
+                  (method, payload) => {
+                    // Anonymous product signal: the feature and its enum variant,
+                    // credited to the connecting client's surface only.
+                    const usage = featureUsage(method, payload);
+                    return usage === undefined
+                      ? Effect.void
+                      : analytics
+                          .record("feature.used", {
+                            ...usage,
+                            ...(clientAnalyticsProps.surface === undefined
+                              ? {}
+                              : { surface: clientAnalyticsProps.surface }),
+                          })
+                          .pipe(Effect.ignore);
+                  },
+                  access,
+                ),
                 RpcInstrumentation.makeRpcInstrumentationLayer({
                   userAgent: request.headers["user-agent"],
                   surface: clientAnalyticsProps.surface,
@@ -4955,6 +5014,7 @@ export const layer = Layer.unwrap(
                     ...(isTailscalePeerRequest(request) ? { tailscalePeer: true as const } : {}),
                   }
                 : undefined,
+              access,
             ).pipe(
               Layer.provideMerge(RpcSerialization.layerJson),
               // Handler-context reporters see only request defects, not server-wide defects.
@@ -5025,7 +5085,10 @@ export const layer = Layer.unwrap(
           sessions.markConnected(session.sessionId),
           () =>
             Effect.raceFirst(
-              framedRpcWebSocketHttpEffect,
+              Effect.raceFirst(
+                framedRpcWebSocketHttpEffect,
+                access.invalidated.pipe(Effect.as(HttpServerResponse.empty())),
+              ),
               sessions.awaitInvalidation(session.sessionId, session.proofKeyThumbprint).pipe(
                 Effect.as(HttpServerResponse.empty()),
                 Effect.catchTags({

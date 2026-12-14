@@ -1,3 +1,4 @@
+import { profilePersistence } from "./lib/localProfileSettings"; // fork: local profiles
 import type {
   ConfirmDialogOptions,
   ContextMenuItem,
@@ -75,7 +76,7 @@ export function createLocalApi(): LocalApi {
         }
       },
     },
-    persistence: {
+    persistence: profilePersistence({
       getClientSettings: async () => {
         if (window.desktopBridge) {
           return window.desktopBridge.getClientSettings();
@@ -88,7 +89,7 @@ export function createLocalApi(): LocalApi {
         }
         writeBrowserClientSettings(settings);
       },
-    },
+    }),
   };
 }
 

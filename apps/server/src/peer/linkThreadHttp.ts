@@ -1,3 +1,4 @@
+import * as ThreadOwnership from "../fork/profileOwnership/ThreadOwnership.ts"; // fork: host profiles
 import {
   OrchestrationV2GetTurnItemResult,
   OrchestrationV2ThreadHistoryPage,
@@ -59,7 +60,10 @@ const admitLink = Effect.gen(function* () {
   const threadId = params.get("thread");
   if (!threadId) return refusal(400, "invalid_request");
   const threads = yield* ThreadManagement.ThreadManagementService;
-  const shell = yield* threads.getThreadShell(ThreadId.make(threadId)).pipe(Effect.option);
+  // fork: a peer bearer has no unlocked host profile, just like an outside MCP client.
+  const shell = yield* threads
+    .getThreadShell(ThreadId.make(threadId))
+    .pipe(ThreadOwnership.fromThread(undefined), Effect.option);
   if (shell._tag === "None") return refusal(500, "thread_read_failed");
   if (shell.value === null || shell.value.deletedAt !== null) {
     return refusal(404, "thread_not_found");

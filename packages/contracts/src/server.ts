@@ -1101,6 +1101,10 @@ export const ServerFeatureFlags = Schema.Struct({
 export type ServerFeatureFlags = typeof ServerFeatureFlags.Type;
 
 export const ServerConfig = Schema.Struct({
+  // fork: presence signals support, including before the first profile is created.
+  localProfiles: Schema.optionalKey(
+    Schema.Struct({ enabled: Schema.Boolean, activeId: Schema.NullOr(Schema.String) }),
+  ),
   environment: ExecutionEnvironmentDescriptor,
   auth: ServerAuthDescriptor,
   cwd: TrimmedNonEmptyString,

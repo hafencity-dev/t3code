@@ -1,3 +1,4 @@
+import { localProfiles } from "../platform/localProfiles.ts"; // fork: local profiles
 import { T3Voice } from "app-t3voice";
 import { Atom } from "effect/reactivity";
 import { Platform } from "nitro-ui-core";
@@ -20,7 +21,7 @@ import { appAtomRegistry } from "./registry.ts";
  * The RN app keeps these in its own SQLite store, not in client-runtime, so the trial keeps them as
  * a file beside its environment caches. Clearing client storage leaves it alone.
  */
-const PREFERENCES_FILE = "preferences.json";
+const PREFERENCES_FILE = localProfiles.key("preferences.json");
 
 export const preferencesAtom = Atom.make<Preferences>(DEFAULT_PREFERENCES).pipe(
   Atom.keepAlive,

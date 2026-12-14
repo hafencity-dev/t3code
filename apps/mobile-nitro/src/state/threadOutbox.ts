@@ -1,3 +1,4 @@
+import { localProfiles } from "../platform/localProfiles.ts"; // fork: local profiles
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -51,7 +52,7 @@ import { gitEnvironment } from "./vcs.ts";
  * task typed offline starts when the machine is back. apps/mobile keeps one file per message with
  * Expo's file system; the trial keeps one file beside its caches, as it does its preferences.
  */
-const OUTBOX_FILE = "thread-outbox.json";
+const OUTBOX_FILE = localProfiles.key("thread-outbox.json");
 
 const QueuedAttachment = Schema.Struct({
   id: Schema.String,
