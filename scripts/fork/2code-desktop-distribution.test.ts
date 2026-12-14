@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the legacy artwork regression pins binary asset bytes.
+// oxlint-disable effecttsgo/node-builtin-import -- the legacy artwork regression pins binary asset bytes.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeURL from "node:url";

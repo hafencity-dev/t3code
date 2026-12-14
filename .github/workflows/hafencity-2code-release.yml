@@ -74,8 +74,8 @@ jobs:
           scripts/build-desktop-artifact.test.ts
           scripts/lib/cli-external-packages.test.ts
 
-      - name: Typecheck release tooling
-        run: vp run --filter @t3tools/scripts typecheck
+      - name: Check release tooling
+        run: vp exec effect-tsgo vp check --no-fmt scripts
 
       - name: Lint GitHub workflow
         run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7 -color .github/workflows/hafencity-2code-release.yml

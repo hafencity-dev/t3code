@@ -1,5 +1,4 @@
-// fork: native credential/CLI boundary uses Node I/O and wall-clock timing outside the Effect runtime.
-// @effect-diagnostics globalDate:off globalDateInEffect:off nodeBuiltinImport:off
+// oxlint-disable effecttsgo/global-date, effecttsgo/global-date-in-effect, effecttsgo/node-builtin-import -- fork: native credential/CLI boundary uses Node I/O and wall-clock timing outside the Effect runtime.
 // fork: provider accounts
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
@@ -368,6 +367,9 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
       ProviderDriverKind.make(driver),
     );
   const readSettings = settings.getSettings.pipe(
+    Effect.tapError((cause) =>
+      Effect.logDebug("Could not read provider settings.", { reason: cause._tag }),
+    ),
     Effect.mapError(
       () => new ProviderAccountError({ message: "Could not read provider settings." }),
     ),
@@ -669,9 +671,6 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
       const directories = yield* resolveAntigravityInstanceDirectories(config.stateDir, agyId).pipe(
         Effect.provide(Digest.layerWebCrypto),
         Effect.provide(context),
-        Effect.mapError(
-          () => new ProviderAccountError({ message: "Unable to resolve the Google profile." }),
-        ),
       );
       const homePath = settings.accountHomePath?.trim() ?? "";
       return {
@@ -931,18 +930,26 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
               : undefined,
           );
           if (missingPrivateLogins?.has(entry)) {
-            const { usage: _oldUsage, usageRefresh: _oldRefresh, ...signedOut } = account;
+            const {
+              email: _email,
+              usage: _oldUsage,
+              usageRefresh: _oldRefresh,
+              ...signedOut
+            } = account;
             return { ...signedOut, status: "signedOut" as const };
           }
-          if (!usageAllowed)
+          if (!usageAllowed) {
+            // The latest Google snapshot may still predate the user revoking usage access.
+            const { email: _email, ...withoutIdentity } = account;
             return {
-              ...account,
+              ...withoutIdentity,
               usage: {
                 checkedAt: entry.lastUsage?.checkedAt ?? entry.createdAt,
                 windows: [],
                 needsUsageAccess: true as const,
               },
             };
+          }
           return active && !verdict.live ? { ...account, usagePending: true as const } : account;
         });
         const activeEntry = state.accounts.find((entry) => entry.id === state.activeAccountId);
@@ -1176,13 +1183,14 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
       return yield* new ProviderAccountError({
         message: "Antigravity account usage is unavailable.",
       });
-    const usage = yield* instance.accountProfiles
-      .usage(profile)
-      .pipe(
-        Effect.mapError(
-          () => new ProviderAccountError({ message: "Could not read Antigravity usage." }),
-        ),
-      );
+    const usage = yield* instance.accountProfiles.usage(profile).pipe(
+      Effect.tapError((cause) =>
+        Effect.logDebug("Could not read Antigravity usage.", { reason: cause._tag }),
+      ),
+      Effect.mapError(
+        () => new ProviderAccountError({ message: "Could not read Antigravity usage." }),
+      ),
+    );
     const signedOut = antigravityUsageNeedsSignIn(usage);
     return {
       checkedAt: usage.checkedAt,
@@ -1458,8 +1466,9 @@ const make = Effect.fn("ProviderAccountsService.make")(function* (
                     yield* sessions.closeInstance(agyId);
                   }).pipe(
                     Effect.mapError(
-                      () =>
+                      (cause) =>
                         new ProviderSetupError({
+                          cause,
                           instanceId: agyId,
                           operation: "start",
                           detail: "Finish running Antigravity turns before signing in again.",

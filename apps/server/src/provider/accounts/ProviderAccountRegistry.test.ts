@@ -1,5 +1,4 @@
-// fork: real filesystem/CLI fixtures use native I/O, wall-clock timestamps and injected failures.
-// @effect-diagnostics globalDate:off nodeBuiltinImport:off
+// oxlint-disable effecttsgo/global-date, effecttsgo/node-builtin-import -- fork: real filesystem/CLI fixtures use native I/O, wall-clock timestamps and injected failures.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

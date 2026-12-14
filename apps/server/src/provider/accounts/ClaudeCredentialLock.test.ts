@@ -1,5 +1,4 @@
-// fork: real filesystem/CLI fixtures use native I/O, wall-clock timestamps and injected failures.
-// @effect-diagnostics globalDate:off globalTimers:off nodeBuiltinImport:off
+// oxlint-disable effecttsgo/global-date, effecttsgo/global-timers, effecttsgo/node-builtin-import -- fork: real filesystem/CLI fixtures use native I/O, wall-clock timestamps and injected failures.
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeModule from "node:module";
@@ -54,6 +53,7 @@ function properOptions(home: string, index: number) {
 }
 
 describe("withClaudeCredentialLocks", () => {
+  const nowMs = 1_700_000_000_123;
   let root: string;
   let home: string;
 
@@ -126,10 +126,11 @@ describe("withClaudeCredentialLocks", () => {
   });
 
   it("reclaims stale refresh and storage directories using their distinct thresholds", async () => {
-    const old = new Date(Date.now() - 61_000);
+    vi.setSystemTime(nowMs);
+    const old = new Date(nowMs - 61_000);
     for (const [index, lockPath] of paths(home).entries()) {
       await NodeFSP.mkdir(lockPath);
-      const age = index === 2 ? new Date(Date.now() - 16_000) : old;
+      const age = index === 2 ? new Date(nowMs - 16_000) : old;
       await NodeFSP.utimes(lockPath, age, age);
     }
     await withClaudeCredentialLocks([home], async (assertHeld) => assertHeld());
@@ -178,7 +179,7 @@ describe("withClaudeCredentialLocks", () => {
   });
 
   it("probes second-resolution filesystems and rounds heartbeat mtimes upward", async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ now: nowMs });
     const utimes = NodeFSP.utimes;
     vi.spyOn(NodeFSP, "utimes").mockImplementation(async (target, atime, mtime) => {
       const rounded = new Date(Math.floor(Number(mtime) / 1000) * 1000);
@@ -194,7 +195,9 @@ describe("withClaudeCredentialLocks", () => {
     await entered.promise;
     await vi.advanceTimersByTimeAsync(5_000);
     for (const target of paths(home)) {
-      expect(NodeFS.statSync(target).mtime.getTime()).toBe(Math.ceil(Date.now() / 1000) * 1000);
+      expect(NodeFS.statSync(target).mtime.getTime()).toBe(
+        Math.ceil((nowMs + 5_000) / 1000) * 1000,
+      );
     }
     finish.resolve();
     await job;
@@ -205,7 +208,8 @@ describe("withClaudeCredentialLocks", () => {
     async (index) => {
       const target = paths(home)[index]!;
       await NodeFSP.mkdir(target);
-      const recent = new Date(Date.now() - 16_000);
+      vi.setSystemTime(nowMs);
+      const recent = new Date(nowMs - 16_000);
       await NodeFSP.utimes(target, recent, recent);
       const stat = NodeFSP.stat;
       let elapsed = 0;
@@ -228,7 +232,7 @@ describe("withClaudeCredentialLocks", () => {
         const target = paths(home)[0]!;
         await NodeFSP.rmdir(target);
         await NodeFSP.mkdir(target);
-        const changed = new Date(Date.now() + 10_000);
+        const changed = new Date(nowMs + 10_000);
         await NodeFSP.utimes(target, changed, changed);
         expect(assertHeld).toThrow(safeMessage);
       }),
@@ -300,7 +304,8 @@ describe("withClaudeCredentialLocks", () => {
     expect(entered).toBe(true);
     // Claude's default stale threshold is 10s: a 16s-old lock is reclaimed, a 5s-old one is not.
     await NodeFSP.mkdir(lockfilePath);
-    const recent = new Date(Date.now() - 5_000);
+    vi.setSystemTime(nowMs);
+    const recent = new Date(nowMs - 5_000);
     await NodeFSP.utimes(lockfilePath, recent, recent);
     let elapsed = 0;
     vi.spyOn(NodePerfHooks.performance, "now").mockImplementation(() => elapsed);
@@ -314,7 +319,7 @@ describe("withClaudeCredentialLocks", () => {
       timeoutMessage,
     );
     vi.restoreAllMocks();
-    const old = new Date(Date.now() - 16_000);
+    const old = new Date(nowMs - 16_000);
     await NodeFSP.utimes(lockfilePath, old, old);
     await withClaudeConfigLock(configPath, async (assertHeld) => assertHeld());
     expect(NodeFS.existsSync(lockfilePath)).toBe(false);

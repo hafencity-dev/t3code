@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - blockmap tests exercise the host filesystem used by release tooling.
+// oxlint-disable effecttsgo/node-builtin-import -- blockmap tests exercise the host filesystem used by release tooling.
 
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";

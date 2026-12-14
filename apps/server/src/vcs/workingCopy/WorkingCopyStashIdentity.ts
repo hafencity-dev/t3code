@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the transaction publishes through node:fs
+// oxlint-disable effecttsgo/node-builtin-import -- the transaction publishes through node:fs
 /** fork: Effect boundary for the proven, native-files-backend transaction. */
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";

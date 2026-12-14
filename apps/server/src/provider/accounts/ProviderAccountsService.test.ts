@@ -1,5 +1,4 @@
-// fork: real filesystem/CLI fixtures use native I/O, wall-clock timestamps and injected failures.
-// @effect-diagnostics globalDate:off globalDateInEffect:off globalErrorInEffectFailure:off globalTimers:off nodeBuiltinImport:off preferSchemaOverJson:off
+// oxlint-disable effecttsgo/global-date, effecttsgo/global-date-in-effect, effecttsgo/global-error-in-effect-failure, effecttsgo/node-builtin-import -- fork: real filesystem/CLI fixtures use native I/O, wall-clock timestamps and injected failures.
 // fork: provider accounts
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
@@ -406,6 +405,7 @@ describe("ProviderAccountsService", () => {
           );
           expect(initial.switchMode).toBe("restart");
           const original = initial.accounts.find((entry) => entry.active)!;
+          expect(original.email).toBe("native@example.test");
           const managed = initial.accounts.find((entry) => entry.kind === "managed")!;
           const refresh = () =>
             service.refreshUsage({ accountIds: [original.id, managed.id], force: true });
@@ -471,12 +471,23 @@ describe("ProviderAccountsService", () => {
           usageAllowed = false;
           for (const account of group(yield* service.list()).accounts) {
             expect(account.usage?.windows ?? []).toHaveLength(0);
+            expect(account.email).toBeUndefined();
           }
         }),
         false,
         {
           runningAntigravity: () => running,
           before: seedGoogleAccount,
+          providers: [
+            decodeProvider({
+              ...provider,
+              driver: "antigravity",
+              instanceId: antigravityId,
+              continuation: { groupKey: "antigravity:instance:antigravity" },
+              auth: { status: "authenticated", email: "native@example.test" },
+              usageLimits: undefined,
+            }),
+          ],
           googleProfiles: {
             hasPrivateCredential: () => Effect.sync(() => hasPrivateCredential),
             canReadUsage: Effect.sync(() => usageAllowed),
@@ -510,13 +521,13 @@ describe("ProviderAccountsService", () => {
         windows: [
           {
             id: "gemini-weekly",
-            label: "Gemini · Weekly",
+            label: "Weekly",
             kind: "weekly" as const,
             usedPercent: 10,
           },
           {
             id: "3p-weekly",
-            label: "Claude/GPT · Weekly",
+            label: "Claude and GPT weekly",
             kind: "weekly" as const,
             usedPercent: percent,
           },

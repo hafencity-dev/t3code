@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - proves the transaction against native Git on disk
+// oxlint-disable effecttsgo/node-builtin-import -- proves the transaction against native Git on disk
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";

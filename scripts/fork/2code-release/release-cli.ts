@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalDate:off globalFetch:off - CI bootstrap intentionally has no Effect runtime or installed dependencies.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console, effecttsgo/global-date, effecttsgo/global-fetch -- CI bootstrap intentionally has no Effect runtime or installed dependencies.
 
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";

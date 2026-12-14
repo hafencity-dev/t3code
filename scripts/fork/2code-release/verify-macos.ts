@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - macOS artifact verification invokes platform security tools directly in CI.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- macOS artifact verification invokes platform security tools directly in CI.
 
 import * as NodeBuffer from "node:buffer";
 import * as NodeFSP from "node:fs/promises";

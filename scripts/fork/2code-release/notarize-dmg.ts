@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - release notarization invokes Apple's macOS tooling through the official Electron adapter.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- release notarization invokes Apple's macOS tooling through the official Electron adapter.
 
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";

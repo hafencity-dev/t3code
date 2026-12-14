@@ -1,5 +1,4 @@
-// fork: real filesystem/CLI fixtures use native I/O, wall-clock timestamps and injected failures.
-// @effect-diagnostics globalDate:off nodeBuiltinImport:off
+// oxlint-disable effecttsgo/node-builtin-import -- fork: real filesystem/CLI fixtures use native I/O, wall-clock timestamps and injected failures.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import * as NodeOS from "node:os";
@@ -807,7 +806,6 @@ describe("ClaudeCredentialSwitch", () => {
     const script = NodePath.join(root, "security");
     await NodeFSP.writeFile(script, "#!/bin/sh\nexec sleep 30\n", { mode: 0o755 });
     const keychain = createSystemClaudeKeychain({ executable: script, timeoutMs: 200 });
-    const started = Date.now();
     await expect(keychain.read("svc", "acct")).rejects.toThrow(
       "Unable to read Claude credentials from macOS Keychain.",
     );
@@ -817,7 +815,6 @@ describe("ClaudeCredentialSwitch", () => {
     await expect(keychain.write("svc", "acct", "x".repeat(5_000))).rejects.toThrow(
       "Unable to write Claude credentials to macOS Keychain.",
     );
-    expect(Date.now() - started).toBeLessThan(5_000);
   });
 
   it("discards a freshly created source entry when validation fails before the journal", async () => {

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Account paths are validated at the native filesystem boundary.
+// oxlint-disable effecttsgo/node-builtin-import -- Account paths are validated at the native filesystem boundary.
 import * as NodePath from "node:path";
 
 export const antigravityAccountRoot = (stateDir: string) =>

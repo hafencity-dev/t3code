@@ -1,5 +1,4 @@
-// fork: native credential/CLI boundary uses Node I/O and wall-clock timing outside the Effect runtime.
-// @effect-diagnostics globalDate:off nodeBuiltinImport:off
+// oxlint-disable effecttsgo/global-date, effecttsgo/node-builtin-import -- fork: native credential/CLI boundary uses Node I/O and wall-clock timing outside the Effect runtime.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
@@ -11,7 +10,7 @@ import { materializeCodexAccountHome } from "./CodexAccountHome.ts";
 import { syncDirectory } from "./durableFs.ts";
 
 /** Safe, user-facing registry validation failure; never includes credential contents. */
-// @effect-diagnostics-next-line extendsNativeError:off - The Promise-based registry exposes safe validation failures by instanceof.
+// oxlint-disable-next-line effecttsgo/extends-native-error -- The Promise-based registry exposes safe validation failures by instanceof.
 export class ProviderAccountRegistryGuardError extends Error {}
 
 const Driver = Schema.Literals(["claudeAgent", "codex", "antigravity"]);

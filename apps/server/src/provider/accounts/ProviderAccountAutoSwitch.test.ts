@@ -1,5 +1,4 @@
-// fork: real filesystem/CLI fixtures use native I/O, wall-clock timestamps and injected failures.
-// @effect-diagnostics globalDate:off globalDateInEffect:off
+// oxlint-disable effecttsgo/global-date, effecttsgo/global-date-in-effect -- fork: real filesystem/CLI fixtures use native I/O, wall-clock timestamps and injected failures.
 import { describe, expect, it } from "@effect/vitest";
 import {
   ProviderAccountBusyError,

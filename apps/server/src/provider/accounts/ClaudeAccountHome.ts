@@ -1,5 +1,4 @@
-// fork: native credential/CLI boundary uses Node I/O and wall-clock timing outside the Effect runtime.
-// @effect-diagnostics globalConsole:off nodeBuiltinImport:off
+// oxlint-disable effecttsgo/global-console, effecttsgo/node-builtin-import -- fork: native credential/CLI boundary uses Node I/O and wall-clock timing outside the Effect runtime.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 

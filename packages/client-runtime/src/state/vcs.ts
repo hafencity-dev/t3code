@@ -1,5 +1,6 @@
 import {
   type EnvironmentId,
+  type ThreadId,
   type VcsListRefsInput,
   type VcsListRefsResult,
   type VcsRefreshStatusResponse,
@@ -18,17 +19,14 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { Atom, AtomRegistry } from "effect/reactivity";
 
-import {
-  createEnvironmentRpcCommand,
-  createEnvironmentRpcSubscriptionAtomFamily,
-  createEnvironmentSubscriptionAtomFamily,
-} from "./runtime.ts";
+import { createEnvironmentRpcCommand, createEnvironmentSubscriptionAtomFamily } from "./runtime.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import { safeErrorLogAttributes } from "../errors/safeLog.ts";
 import * as Persistence from "../platform/persistence.ts";
 import {
   request,
+  subscribe,
   subscribeDynamicWithSession,
   requestGuarded,
   subscribeVcsBranch,
@@ -68,12 +66,8 @@ const VCS_REFS_RETRY_SCHEDULE = Schedule.exponential("1 second").pipe(
   ),
 );
 
-/** fork: project session grid — expose remote readiness without changing the wire contract.
- *
- * Client-only status metadata. The wire stream deliberately sends local Git
- * state before its slower remote/PR state, so a merged `pr: null` value is not
- * sufficient to distinguish "not loaded yet" from "loaded, no PR".
- */
+// fork: The session grid distinguishes a pending remote status from a resolved
+// status with no PR. Both have `pr: null` when the local Git state arrives first.
 export type VcsStatusQueryResult = VcsStatusResult & {
   readonly remoteStatusResolved: boolean;
 };
@@ -629,9 +623,10 @@ export function createVcsEnvironmentAtoms<R, E>(
       concurrency: vcsCommandConcurrency,
       onSettled: invalidateRefs,
     }),
-    worktreeSetup: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    worktreeSetup: createEnvironmentSubscriptionAtomFamily(runtime, {
       label: "environment-data:vcs:worktree-setup",
-      tag: WS_METHODS.subscribeWorktreeSetup,
+      subscribe: ({ threadId }: { readonly threadId: ThreadId }) =>
+        subscribe(WS_METHODS.subscribeWorktreeSetup, { threadId, includeProjectCheck: true }),
       idleTtlMs: VCS_STATUS_IDLE_TTL_MS,
     }),
     cancelWorktreeSetup: createEnvironmentRpcCommand(runtime, {

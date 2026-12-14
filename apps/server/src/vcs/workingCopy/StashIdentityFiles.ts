@@ -1,18 +1,6 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off - native Git lock files and reflog timestamps
-/**
- * fork: files-backend stash entry transaction. Git's files_reflog_expire and
- * ref updates serialize on refs/stash.lock (logs/refs/stash.lock alone is NOT
- * sufficient). Keep that lock from identity validation through apply/removal.
- * https://github.com/git/git/blob/v2.43.0/refs/files-backend.c#L3136-L3268
- *
- * Like native Git, ref + reflog publication is not a multi-file atomic rename.
- * Stage/fsync everything first; a durable journal detects interrupted commits.
- * A journal whose transaction provably never published, or provably finished,
- * is cleared; anything in between keeps the journal and refuses further app
- * mutations. Never replay an apply or guess at recovery. Unselected entries
- * remain in the log.
- * Only regular files, the files ref backend, SHA-1/SHA-256 are supported.
- */
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date -- native Git lock files and reflog timestamps
+// Keep refs/stash.lock through mutation. Git publishes refs and reflogs separately,
+// so leave the journal in place if publication is uncertain and never replay an apply.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeFS from "node:fs";

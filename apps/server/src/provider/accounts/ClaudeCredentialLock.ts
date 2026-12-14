@@ -1,5 +1,4 @@
-// fork: native credential/CLI boundary uses Node I/O and wall-clock timing outside the Effect runtime.
-// @effect-diagnostics globalDate:off globalTimers:off nodeBuiltinImport:off
+// oxlint-disable effecttsgo/global-date, effecttsgo/global-timers, effecttsgo/node-builtin-import -- fork: native credential/CLI boundary uses Node I/O and wall-clock timing outside the Effect runtime.
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
@@ -10,7 +9,7 @@ const UPDATE_MS = 5_000;
 const RETRY_MS = 100;
 const LOCK_ERROR = "Could not safely lock Claude credentials. Try again shortly.";
 
-// @effect-diagnostics-next-line extendsNativeError:off - Promise-based lock recovery classifies this error by instanceof.
+// oxlint-disable-next-line effecttsgo/extends-native-error -- Promise-based lock recovery classifies this error by instanceof.
 export class ClaudeCredentialLockTimeoutError extends Error {
   constructor() {
     super("Claude is refreshing its login, try again in a moment");

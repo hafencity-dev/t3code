@@ -1,22 +1,9 @@
 // fork: provider accounts
 import type { ServerProvider, ServerProviderUsageLimits } from "@t3tools/contracts";
 
-/**
- * After a Claude hot switch, the instance keeps publishing usage that may not be the new
- * account's. The instance was not restarted, so two paths can publish the previous account's
- * numbers:
- *
- * - A post-switch probe whose usage request fails keeps the previously published windows
- *   (`resolveUsageLimitsAfterProbe`) while its identity already names the new account.
- * - Streams, subagents and parallel sessions keep the previous token until their next request;
- *   their `rate_limit_event`s carry no identity and patch the instance's limits.
- *
- * The new account's live usage therefore counts only once an identity-verified probe landed
- * (its email is the new account's and its windows came from that probe, not retained), and
- * never while it carries a window whose reset instant is the previous account's. Reset instants
- * are effectively account fingerprints: different accounts' windows reset at different times.
- * Until then the account keeps its stored (or last accepted) numbers.
- */
+// After a hot switch, failed probes may retain old windows and existing streams
+// can publish anonymous usage for the previous token. Trust fresh, identity-verified
+// probes only, rejecting windows that still match the old account's reset times.
 export interface UsageWindowFingerprint {
   readonly id: string;
   readonly resetsAt: number;

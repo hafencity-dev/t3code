@@ -16,7 +16,7 @@ a managed ChatGPT connection, select the account from the thread’s model picke
    link, sign in, and paste the code shown in the browser back into the dialog. For Antigravity,
    choose your personal Google account and paste the code or full confirmation URL.
 
-Antigravity does not report a Google account identifier. Check the email address on Google's sign-in page each time you add an account. Choosing the same account twice creates two profiles that share the same quota.
+Antigravity can show your Google email when the CLI reports it and usage access is enabled. Check the email on Google's sign-in page when adding a profile. Two profiles signed in to the same Google account share its quota.
 
 When the provider supplies a stable identity, the switcher checks for a login that is already saved. If your browser is still signed in to claude.ai or
 chatgpt.com with another saved account, sign out there first or use a private window. A copy saved

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - release tooling retries transient Apple transport failures.
+// oxlint-disable effecttsgo/node-builtin-import -- release tooling retries transient Apple transport failures.
 import * as NodeTimersPromises from "node:timers/promises";
 
 const RETRY_DELAYS_MS = [15_000, 30_000, 45_000] as const;

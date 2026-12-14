@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - Linux artifact verification inspects the AppImage directly in CI.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- Linux artifact verification inspects the AppImage directly in CI.
 
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";

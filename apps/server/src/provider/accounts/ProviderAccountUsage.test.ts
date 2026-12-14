@@ -1,5 +1,4 @@
-// fork: real filesystem/CLI fixtures use native I/O, wall-clock timestamps and injected failures.
-// @effect-diagnostics globalDate:off globalDateInEffect:off globalErrorInEffectFailure:off preferSchemaOverJson:off
+// oxlint-disable effecttsgo/global-date, effecttsgo/global-date-in-effect, effecttsgo/global-error-in-effect-failure -- fork: real filesystem/CLI fixtures use native I/O, wall-clock timestamps and injected failures.
 // fork: provider accounts
 import { ClaudeSettings, ProviderAccountId } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";

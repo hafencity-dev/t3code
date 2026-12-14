@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - release artifact verification uses Electron Builder's pinned blockmap implementation.
+// oxlint-disable effecttsgo/node-builtin-import -- release artifact verification uses Electron Builder's pinned blockmap implementation.
 
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";

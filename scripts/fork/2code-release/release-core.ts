@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Release artifact preparation is a host-side filesystem tool.
+// oxlint-disable effecttsgo/node-builtin-import -- Release artifact preparation is a host-side filesystem tool.
 
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";

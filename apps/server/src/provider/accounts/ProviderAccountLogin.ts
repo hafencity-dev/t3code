@@ -1,7 +1,5 @@
-// fork: native credential/CLI boundary uses Node I/O and wall-clock timing outside the Effect runtime.
-// @effect-diagnostics globalTimers:off
-// fork: provider accounts — CLI-owned credentials, never copied between homes.
-// @effect-diagnostics nodeBuiltinImport:off
+// oxlint-disable effecttsgo/global-timers -- fork: native credential/CLI boundary uses Node I/O and wall-clock timing outside the Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- fork: provider accounts — CLI-owned credentials, never copied between homes.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
@@ -145,7 +143,7 @@ const decodeCodexAuth = Schema.decodeUnknownSync(Schema.fromJsonString(CodexAuth
 const decodeCodexClaims = Schema.decodeUnknownSync(Schema.fromJsonString(CodexClaims));
 
 /** A sign-in, code, cancel or logout failure whose message is safe to show; never CLI output. */
-// @effect-diagnostics-next-line extendsNativeError:off - The native CLI login adapter exposes only this error class to its RPC boundary.
+// oxlint-disable-next-line effecttsgo/extends-native-error -- The native CLI login adapter exposes only this error class to its RPC boundary.
 export class ProviderAccountLoginError extends Error {
   override readonly name = "ProviderAccountLoginError";
 }

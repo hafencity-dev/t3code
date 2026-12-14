@@ -1,5 +1,4 @@
-// fork: native credential/CLI boundary uses Node I/O and wall-clock timing outside the Effect runtime.
-// @effect-diagnostics globalDate:off globalTimers:off nodeBuiltinImport:off
+// oxlint-disable effecttsgo/global-date, effecttsgo/global-timers, effecttsgo/node-builtin-import -- fork: native credential/CLI boundary uses Node I/O and wall-clock timing outside the Effect runtime.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
@@ -31,7 +30,7 @@ export type ClaudeCredentialSwitchAbandoned = {
   reason: string;
   journalPath: string;
 };
-// @effect-diagnostics-next-line extendsNativeError:off - Native credential recovery distinguishes the unrecoverable subclass by instanceof.
+// oxlint-disable-next-line effecttsgo/extends-native-error -- Native credential recovery distinguishes the unrecoverable subclass by instanceof.
 export class ClaudeCredentialSwitchError extends Error {
   override readonly name = "ClaudeCredentialSwitchError";
 }

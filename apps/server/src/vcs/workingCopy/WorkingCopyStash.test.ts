@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - inspects the repository's native lock files
+// oxlint-disable effecttsgo/node-builtin-import -- inspects the repository's native lock files
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import { assert, describe, it } from "@effect/vitest";

@@ -860,11 +860,12 @@ export const AntigravityDriver: ProviderDriver<
         .makeTempDirectoryScoped({ prefix: "t3-antigravity-setup-" })
         .pipe(
           Effect.mapError(
-            () =>
+            (cause) =>
               new ProviderSetupError({
                 instanceId,
                 operation: "start",
                 detail: "Could not create an Antigravity setup workspace.",
+                cause,
               }),
           ),
         );
@@ -913,11 +914,12 @@ export const AntigravityDriver: ProviderDriver<
         .makeTempDirectoryScoped({ prefix: "t3-antigravity-login-" })
         .pipe(
           Effect.mapError(
-            () =>
+            (cause) =>
               new ProviderSetupError({
                 instanceId,
                 operation: "start",
                 detail: "Could not create an Antigravity setup workspace.",
+                cause,
               }),
           ),
         );
@@ -1215,6 +1217,7 @@ export const AntigravityDriver: ProviderDriver<
       probeUsage: usage.probe,
       usageAccess,
       clearUsage: usage.clear,
+      readAccountEmail: usage.accountEmail,
       auth: { type: auth.authMethod, label: antigravityAuthLabel(auth.authMethod) },
       ...(rememberedRuntimeModes ? { rememberedRuntimeModes } : {}),
       rememberRuntimeModes: (modes) =>
@@ -1436,7 +1439,11 @@ export const AntigravityDriver: ProviderDriver<
                   Effect.provideService(Path.Path, path),
                   Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
                 );
-                return yield* probe.probe;
+                const result = yield* probe.probe;
+                if (!("cliEmail" in result)) return result;
+                // The CLI address belongs to the provider's live identity, never the saved quota.
+                const { cliEmail: _cliEmail, ...limits } = result;
+                return limits;
               }),
             },
           }

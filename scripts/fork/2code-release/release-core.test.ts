@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Tests create isolated release artifact fixtures.
+// oxlint-disable effecttsgo/node-builtin-import -- Tests create isolated release artifact fixtures.
 
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";

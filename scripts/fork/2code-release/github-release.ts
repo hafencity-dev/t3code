@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - GitHub release delivery is an explicitly guarded host-side CI tool.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- GitHub release delivery is an explicitly guarded host-side CI tool.
 
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
