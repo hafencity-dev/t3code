@@ -1,3 +1,4 @@
+import { useMessages } from "gt-react";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import type {
   EnvironmentId,
@@ -64,6 +65,7 @@ function AutoSwitchSubscription({
  * the sidebar's account button is on screen.
  */
 export function ProviderAccountsAutoSwitchHost() {
+  const messages = useMessages();
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   const registry = useContext(RegistryContext);
   const connected = connectedDevices(presentations);
@@ -82,6 +84,7 @@ export function ProviderAccountsAutoSwitchHost() {
           event.driver,
           event.toLabel,
           names.size > 1 ? names.get(environmentId) : undefined,
+          messages,
         ),
         description: event.reason,
       });

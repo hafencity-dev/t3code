@@ -10,7 +10,7 @@ import type {
   ProviderAccountId,
 } from "@t3tools/contracts";
 import { CLAUDE_SESSION_RESERVE_PERCENT } from "@t3tools/shared/fork/accountUsageWindows";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useId, useRef, useState } from "react";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Badge } from "../ui/badge";
@@ -95,6 +95,7 @@ export function AutoSwitchBar({
   onSwitchStart: (accountId: ProviderAccountId) => void;
   onSwitchEnd: (accountId: ProviderAccountId) => void;
 }) {
+  const messages = useMessages();
   const isClaude = group.driver === "claudeAgent";
   const { autoSwitch } = group;
   const labelId = useId();
@@ -133,8 +134,8 @@ export function AutoSwitchBar({
       setSaving(false);
     });
   };
-  const status = autoSwitchStatus(group, event);
-  const endgameBadge = autoSwitchEndgameBadge(autoSwitch);
+  const status = autoSwitchStatus(group, event, messages);
+  const endgameBadge = autoSwitchEndgameBadge(autoSwitch, messages);
   // Turning it off is always allowed; only turning it on can be blocked.
   const enableBlockedReason = autoSwitch.enabled
     ? undefined
@@ -293,7 +294,12 @@ export function AutoSwitchBar({
               label={status.target.label}
               variant="outline"
               busy={switchingId === status.target.id}
-              disabledReason={autoSwitchNowBlockedReason(group, switchingId, status.target.id)}
+              disabledReason={autoSwitchNowBlockedReason(
+                group,
+                switchingId,
+                status.target.id,
+                messages,
+              )}
               onStart={onSwitchStart}
               onEnd={onSwitchEnd}
             >{gt`Switch now`}</SwitchAccountAction>
@@ -302,7 +308,7 @@ export function AutoSwitchBar({
           <Tooltip>
             <TooltipTrigger
               render={<span className="shrink-0" />}
-            >{gt`Last switch ${{ age: formatAgo(now - Date.parse(lastSwitch.at), true) }}`}</TooltipTrigger>
+            >{gt`Last switch ${{ age: formatAgo(now - Date.parse(lastSwitch.at), true, messages) }}`}</TooltipTrigger>
             <TooltipPopup>
               {labelOf(lastSwitch.fromAccountId)} → {labelOf(lastSwitch.toAccountId)},{" "}
               {new Date(lastSwitch.at).toLocaleString(undefined, {

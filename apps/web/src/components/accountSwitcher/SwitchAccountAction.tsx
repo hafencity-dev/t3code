@@ -1,4 +1,4 @@
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -61,6 +61,7 @@ export function SwitchAccountAction({
   onEnd?: (accountId: ProviderAccountId) => void;
   onSwitched?: () => void;
 }) {
+  const messages = useMessages();
   const gt = useGT();
   const switchAccount = useAtomCommand(providerAccountsEnvironment.switchAccount, {
     reportFailure: false,
@@ -80,7 +81,10 @@ export function SwitchAccountAction({
       });
       if (result._tag === "Success") {
         setRunning(null);
-        toastManager.add({ type: "success", ...accountSwitchSuccess(switchMode, label, driver) });
+        toastManager.add({
+          type: "success",
+          ...accountSwitchSuccess(switchMode, label, driver, messages),
+        });
         onSwitched?.();
       } else if (!isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);

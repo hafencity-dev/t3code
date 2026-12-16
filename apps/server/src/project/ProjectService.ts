@@ -1,5 +1,6 @@
 import {
   CommandId,
+  isListedThreadLineage,
   type OrchestrationProjectShell,
   PROJECT_TRACKED_FOLDERS_MAX,
   ProjectId,
@@ -16,6 +17,7 @@ import * as Clock from "effect/Clock";
 import { isWslSharePath, normalizeProjectPathForComparison } from "@t3tools/shared/path";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as ThreadOwnership from "../fork/profileOwnership/ThreadOwnership.ts"; // fork: host profiles
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -75,6 +77,8 @@ export interface ProjectDeleteInput {
   readonly commandId: CommandId;
   readonly projectId: ProjectId;
   readonly force?: boolean;
+  readonly expectedThreadIds?: ReadonlyArray<ThreadId>;
+  readonly snapshotSequence?: number;
 }
 
 export class ProjectNotFoundError extends Schema.TaggedError<ProjectNotFoundError>()(
@@ -206,6 +210,7 @@ export class ProjectService extends Context.Service<
 const FOLDER_SYNC_INTERVAL_MS = 30_000;
 
 export const make = Effect.gen(function* () {
+  const ownership = yield* ThreadOwnership.load; // fork: host profiles
   const projects = yield* ProjectStore.ProjectStoreV2;
   const projectEnrichment = yield* ProjectEnrichmentService.ProjectEnrichmentService;
   const workspacePaths = yield* WorkspacePaths.WorkspacePaths;
@@ -252,7 +257,7 @@ export const make = Effect.gen(function* () {
   // with the disk when a project is read, at most this often. Server work reads the disk itself.
   const folderSyncDue = new Map<ProjectId, number>();
   const scanningRoots = new Set<string>();
-  // Listing forks one sync per project: unbounded, a large catalog starves every other request.
+  // A snapshot forks one sync per project. Run them one at a time to bound filesystem work.
   const folderScans = yield* Semaphore.make(1);
   const syncFolders = Effect.fn("ProjectService.syncFolders")(function* (
     row: ProjectStore.ProjectRow,
@@ -884,6 +889,36 @@ export const make = Effect.gen(function* () {
     if (projectThreads.length > 0 && input.force !== true) {
       return yield* new ProjectNotEmptyError({ projectId });
     }
+    // fork: the confirming client cannot see other profiles' threads, even in a fresh snapshot.
+    const owner = yield* ownership.caller;
+    if (projectThreads.some((thread) => ownership.ownerOf(thread.id) !== owner)) {
+      return yield* new ProjectInvalidError({
+        projectId,
+        detail: "This project still contains threads belonging to another profile.",
+      });
+    }
+    // A thread the client did not list was either counted unloaded at its snapshot or changed since.
+    // Subagent and side-chat threads are left out: clients neither hold nor count them.
+    if (input.expectedThreadIds !== undefined && input.snapshotSequence !== undefined) {
+      const expected = new Set(input.expectedThreadIds);
+      for (const thread of snapshot.threads) {
+        if (expected.has(thread.id) || !isListedThreadLineage(thread.lineage)) continue;
+        const sequence = yield* eventSink
+          .latestSequence({ threadId: thread.id })
+          .pipe(
+            Effect.mapError(
+              (cause) => new ProjectOperationError({ operation: "list-threads", projectId, cause }),
+            ),
+          );
+        if (sequence > input.snapshotSequence) {
+          return yield* new ProjectInvalidError({
+            projectId,
+            detail:
+              "The project has new threads since removal was confirmed. Review them and try again.",
+          });
+        }
+      }
+    }
     // Delete children durably before the project so a failed cascade can be retried.
     yield* Effect.forEach(
       projectThreads,
@@ -996,7 +1031,10 @@ export const make = Effect.gen(function* () {
       const projects = yield* Effect.forEach(
         rows.slice(cursor, cursor + limit),
         (row) =>
-          hydrate(row).pipe(
+          // A catalog lookup needs repository identities. Refreshing every project's folders
+          // here competes with turn startup for the same filesystem workers.
+          projectEnrichment.getAvailable(row.workspaceRoot).pipe(
+            Effect.map((enrichment) => toProject(row, enrichment)),
             Effect.filterOrElse(
               (project) => project.repositoryIdentity !== null,
               (project) =>

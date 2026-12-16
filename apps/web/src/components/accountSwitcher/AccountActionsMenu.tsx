@@ -1,3 +1,4 @@
+import { T, useGT, useMessages } from "gt-react";
 import type { ProviderAccount } from "@t3tools/contracts";
 import {
   CircleCheckIcon,
@@ -46,6 +47,8 @@ export function AccountActionsMenu({
   onToggleAutoSwitchExcluded: () => void;
   onRemove: () => void;
 }) {
+  const messages = useMessages();
+  const gt = useGT();
   const excluded = account.autoSwitchExcluded === true;
   // Rename focuses its own input; handing focus back to the trigger would blur it.
   const skipFinalFocus = useRef(false);
@@ -61,7 +64,7 @@ export function AccountActionsMenu({
                 <Button
                   variant="ghost-muted"
                   size="icon-xs"
-                  aria-label={`More actions for ${account.label}`}
+                  aria-label={gt`More actions for ${{ account: account.label }}`}
                 />
               }
             />
@@ -69,7 +72,9 @@ export function AccountActionsMenu({
         >
           <EllipsisIcon />
         </TooltipTrigger>
-        <TooltipPopup>More actions</TooltipPopup>
+        <TooltipPopup>
+          <T>More actions</T>
+        </TooltipPopup>
       </Tooltip>
       <MenuPopup
         align="end"
@@ -88,11 +93,15 @@ export function AccountActionsMenu({
             }}
           >
             <PencilIcon />
-            <ItemText reason={editBlockedReason}>Rename</ItemText>
+            <ItemText reason={editBlockedReason}>
+              <T>Rename</T>
+            </ItemText>
           </MenuItem>
           <MenuItem disabled={Boolean(editBlockedReason)} onClick={onSignIn}>
             <LogInIcon />
-            <ItemText reason={editBlockedReason}>Sign in again</ItemText>
+            <ItemText reason={editBlockedReason}>
+              <T>Sign in again</T>
+            </ItemText>
           </MenuItem>
           <Tooltip>
             <TooltipTrigger
@@ -100,11 +109,11 @@ export function AccountActionsMenu({
             >
               {excluded ? <CircleCheckIcon /> : <CircleSlashIcon />}
               <ItemText>
-                {excluded ? "Include in auto-switch" : "Exclude from auto-switch"}
+                {excluded ? gt`Include in auto-switch` : gt`Exclude from auto-switch`}
               </ItemText>
             </TooltipTrigger>
             <TooltipPopup side="left" className="max-w-xs">
-              {autoSwitchExclusionHelp(excluded)}
+              {autoSwitchExclusionHelp(excluded, messages)}
             </TooltipPopup>
           </Tooltip>
         </MenuGroup>
@@ -112,7 +121,7 @@ export function AccountActionsMenu({
         <MenuItem variant="destructive" disabled={Boolean(removeBlockedReason)} onClick={onRemove}>
           <Trash2Icon />
           <ItemText reason={removeBlockedReason}>
-            {external ? "Forget account" : "Remove account"}
+            {external ? gt`Forget account` : gt`Remove account`}
           </ItemText>
         </MenuItem>
       </MenuPopup>

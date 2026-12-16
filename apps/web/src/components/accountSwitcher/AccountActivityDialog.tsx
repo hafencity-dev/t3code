@@ -110,7 +110,7 @@ function ActivityRow({ entry, now }: { entry: ProviderAccountActivityEntry; now:
         >
           {clock}
         </TooltipTrigger>
-        <TooltipPopup>{activityTimestamp(entry.at, now)}</TooltipPopup>
+        <TooltipPopup>{activityTimestamp(entry.at, now, messages)}</TooltipPopup>
       </Tooltip>
       <Icon
         aria-hidden
@@ -205,6 +205,7 @@ export function AccountActivityDialog({
   deviceLabel: string;
   now: number;
 }) {
+  const messages = useMessages();
   const gt = useGT();
   const filters: readonly { value: ActivityFilter; label: string }[] = [
     { value: "all", label: gt`All` },
@@ -227,7 +228,7 @@ export function AccountActivityDialog({
   const loadingMore = query.data === null && data !== null && query.error === null;
   const entries = data?.entries ?? [];
   const hasMore = Boolean(data?.nextCursor) && entries.length < ACTIVITY_MAX_ENTRIES;
-  const days = groupActivityByDay(entries, now);
+  const days = groupActivityByDay(entries, now, messages);
   const providerName = filter === "all" ? null : ACCOUNT_DRIVER_LABELS[filter];
   const body =
     data === null && query.error ? (

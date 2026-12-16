@@ -1,4 +1,4 @@
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import type { ProviderAccountDriver } from "@t3tools/contracts";
 import {
   AlertDialog,
@@ -28,8 +28,9 @@ export function StopTurnsDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const messages = useMessages();
   const gt = useGT();
-  const copy = stopTurnsCopy(label, runningTurnCount, driver);
+  const copy = stopTurnsCopy(label, runningTurnCount, driver, messages);
   return (
     <AlertDialog
       open

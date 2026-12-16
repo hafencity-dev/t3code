@@ -11,6 +11,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as ThreadOwnership from "../fork/profileOwnership/ThreadOwnership.ts"; // fork: host profiles
 import * as Effect from "effect/Effect";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
@@ -25,7 +26,7 @@ import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as EventStore from "../orchestration-v2/EventStore.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as LegacyV1ThreadImporter from "../orchestration-v2/legacy/LegacyV1ThreadImporter.ts";
-import * as ProjectionReplay from "../orchestration-v2/testkit/ProjectionReplay.ts";
+import * as ProjectionReplay from "../../testkit/ProjectionReplay.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
@@ -598,6 +599,75 @@ it.effect("force-deletes a project without reading its threads' finished-run his
         runtimeRequests.map((request) => request.id),
         [requestId],
       );
+    }).pipe(Effect.provide(layerServices));
+  }).pipe(Effect.provide(layerDatabase)),
+);
+
+it.effect("force-delete refuses threads that changed after the confirm's snapshot", () =>
+  Effect.gen(function* () {
+    const projectId = ProjectId.make("project:expected-threads");
+    const shown = ThreadId.make("thread:expected-shown");
+    const older = ThreadId.make("thread:expected-older-settled");
+    const added = ThreadId.make("thread:expected-added-backdated");
+    yield* seedProject(projectId);
+    yield* TestClock.setTime(Date.parse("2026-09-04T12:00:00.000Z"));
+
+    yield* Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const service = yield* ProjectService.make;
+      // An imported session arrives settled at its old time, like a thread a shell leaves out.
+      const settled = (threadId: ThreadId, settledAt: string) => {
+        const event = nativeThreadCreated(projectId, threadId);
+        return {
+          ...event,
+          payload: {
+            ...event.payload,
+            settledOverride: "settled" as const,
+            settledAt: DateTime.makeUnsafe(settledAt),
+          },
+        };
+      };
+      yield* eventSink.write({
+        events: [nativeThreadCreated(projectId, shown), settled(older, "2026-01-02T00:00:00.000Z")],
+      });
+      const confirmedAt = yield* eventSink.latestSequence();
+      yield* eventSink.write({ events: [settled(added, "2026-01-03T00:00:00.000Z")] });
+
+      const foreign = yield* service
+        .delete({
+          commandId: CommandId.make("command:expected-threads:foreign"),
+          projectId,
+          force: true,
+        })
+        .pipe(ThreadOwnership.asOwner("another"), Effect.flip);
+      assert.equal(foreign._tag, "ProjectInvalidError");
+      const refused = yield* service
+        .delete({
+          commandId: CommandId.make("command:expected-threads:stale"),
+          projectId,
+          force: true,
+          expectedThreadIds: [shown],
+          snapshotSequence: confirmedAt,
+        })
+        .pipe(Effect.flip);
+      assert.equal(refused._tag, "ProjectInvalidError");
+      assert.isTrue(Option.isSome(yield* service.getById(projectId)));
+      for (const threadId of [shown, older, added]) {
+        assert.isNull((yield* projections.getThread(threadId)).deletedAt);
+      }
+
+      yield* service.delete({
+        commandId: CommandId.make("command:expected-threads:current"),
+        projectId,
+        force: true,
+        expectedThreadIds: [shown],
+        snapshotSequence: yield* eventSink.latestSequence(),
+      });
+      assert.isTrue(Option.isNone(yield* service.getById(projectId)));
+      for (const threadId of [shown, older, added]) {
+        assert.isNotNull((yield* projections.getThread(threadId)).deletedAt);
+      }
     }).pipe(Effect.provide(layerServices));
   }).pipe(Effect.provide(layerDatabase)),
 );

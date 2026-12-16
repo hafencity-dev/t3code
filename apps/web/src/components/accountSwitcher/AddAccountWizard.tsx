@@ -1,4 +1,3 @@
-import { m } from "~/i18n/messages";
 import { RegistryContext } from "@effect/atom-react";
 import {
   isAtomCommandInterrupted,
@@ -19,7 +18,7 @@ import {
   InfoIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { T, msg, useGT } from "gt-react";
+import { T, getMessages, msg, useGT } from "gt-react";
 import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { ensureLocalApi } from "../../localApi";
@@ -85,7 +84,8 @@ function CopyAction({
 function openSignInPage(url: string) {
   void ensureLocalApi()
     .shell.openExternal(url)
-    .catch(() => {
+    .catch(async () => {
+      const m = await getMessages();
       toastManager.add({
         type: "error",
         title: m(msg`Couldn't open the sign-in page`),

@@ -1,3 +1,4 @@
+import { T, useGT, useMessages } from "gt-react";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -27,6 +28,8 @@ export function WindowPrimerRow({
   environmentId: EnvironmentId;
   now: number;
 }) {
+  const messages = useMessages();
+  const gt = useGT();
   const labelId = useId();
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
@@ -46,8 +49,8 @@ export function WindowPrimerRow({
         const error = squashAtomCommandFailure(result);
         toastManager.add({
           type: "error",
-          title: "Couldn't update 5-hour window starts",
-          description: error instanceof Error ? error.message : "Please try again.",
+          title: gt`Couldn't update 5-hour window starts`,
+          description: error instanceof Error ? error.message : gt`Please try again.`,
         });
       }
     })().finally(() => {
@@ -55,7 +58,7 @@ export function WindowPrimerRow({
       setSaving(false);
     });
   };
-  const status = windowPrimerStatus(primer, accounts, now);
+  const status = windowPrimerStatus(primer, accounts, now, messages);
   return (
     <>
       <div className="flex min-h-6 min-w-0 items-center gap-2 text-xs">
@@ -68,12 +71,14 @@ export function WindowPrimerRow({
         />
         <Tooltip>
           <TooltipTrigger render={<span id={labelId} className="truncate font-medium" />}>
-            Start 5-hour windows automatically
+            <T>Start 5-hour windows automatically</T>
           </TooltipTrigger>
           <TooltipPopup>
-            Sends a short message with Claude Haiku when an account's 5-hour window can start, so
-            its clock begins right away. Uses a tiny amount of usage. Accounts without a 5-hour
-            limit are skipped.
+            <T>
+              Sends a short message with Claude Haiku when an account's 5-hour window can start, so
+              its clock begins right away. Uses a tiny amount of usage. Accounts without a 5-hour
+              limit are skipped.
+            </T>
           </TooltipPopup>
         </Tooltip>
       </div>

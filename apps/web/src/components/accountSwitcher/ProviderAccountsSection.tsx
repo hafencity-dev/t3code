@@ -6,7 +6,7 @@ import type {
   ProviderAccountGroup,
   ProviderAccountId,
 } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "../../lib/utils";
@@ -58,6 +58,7 @@ export function ProviderAccountsSection({
   onRefresh: (account: ProviderAccount) => void;
   autoEvent?: ProviderAccountAutoSwitchEvent | undefined;
 }) {
+  const messages = useMessages();
   const provider = ACCOUNT_DRIVER_LABELS[driver];
   const Mark = accountDriverIcons[driver];
   const gt = useGT();
@@ -174,10 +175,15 @@ export function ProviderAccountsSection({
                   group={group}
                   environmentId={environmentId}
                   now={now}
-                  freshness={accountFreshness(account, now, {
-                    refreshing: refreshingIds.has(account.id),
-                    cooldownUntil: cooldownUntil.get(account.id),
-                  })}
+                  freshness={accountFreshness(
+                    account,
+                    now,
+                    {
+                      refreshing: refreshingIds.has(account.id),
+                      cooldownUntil: cooldownUntil.get(account.id),
+                    },
+                    messages,
+                  )}
                   best={group.nextAccountId === account.id}
                   keeperLabel={duplicateKeeperLabel(account, group)}
                   renaming={renamingId === account.id}

@@ -1,5 +1,5 @@
-import { m } from "~/i18n/messages";
-import { msg } from "gt-react";
+import type { MessageResolver, Unresolved } from "~/i18n/messages";
+import { mSource, msg } from "gt-react";
 import { defaultInstanceIdForDriver, ProviderDriverKind } from "@t3tools/contracts";
 import type {
   AntigravityQuotaPool,
@@ -40,7 +40,7 @@ export function plural(count: number, one: string, many = `${one}s`) {
 }
 
 /** `Just now`, `3m ago`, `2h ago`, `3d ago`; `lower` starts with a lower-case letter. */
-export function formatAgo(ms: number, lower = false) {
+export function formatAgo(ms: number, lower = false, m: MessageResolver = mSource) {
   const age = Math.max(0, ms);
   if (age < MINUTE) return lower ? m(msg`just now`) : m(msg`Just now`);
   if (age < HOUR) return `${Math.floor(age / MINUTE)}m ago`;
@@ -399,12 +399,13 @@ export function accountFreshness(
   account: ProviderAccount,
   now: number,
   options: { refreshing: boolean; cooldownUntil?: number | undefined },
+  m: MessageResolver = mSource,
 ): AccountFreshness | null {
   if (account.status !== "ready" || account.duplicateOf) return null;
   const usage = account.usage;
   const provider = ACCOUNT_DRIVER_LABELS[account.driver];
-  const age = usage ? formatAgo(now - Date.parse(usage.checkedAt)) : null;
-  const lowerAge = usage ? formatAgo(now - Date.parse(usage.checkedAt), true) : "";
+  const age = usage ? formatAgo(now - Date.parse(usage.checkedAt), false, m) : null;
+  const lowerAge = usage ? formatAgo(now - Date.parse(usage.checkedAt), true, m) : "";
   const plain = (text: string, narrowText = text) => ({ text, narrowText });
   const aged = (ageText: string) => ({
     text: ageText,
@@ -544,6 +545,7 @@ export interface AccountStatusMessage {
 export function accountStatusMessage(
   account: ProviderAccount,
   keeperLabel: string,
+  m: MessageResolver = mSource,
 ): AccountStatusMessage | null {
   if (account.duplicateOf)
     return { icon: "copy", tone: "warning", text: m(msg`Same account as ${{ keeperLabel }}.`) };
@@ -572,7 +574,11 @@ export function canRemoveActiveDuplicate(account: ProviderAccount) {
   return account.active && Boolean(account.duplicateOf) && account.driver === "claudeAgent";
 }
 
-export function removeBlockedReason(account: ProviderAccount, signingIn: boolean) {
+export function removeBlockedReason(
+  account: ProviderAccount,
+  signingIn: boolean,
+  m: MessageResolver = mSource,
+) {
   if (account.kind === "default") return m(msg`The original login can't be removed.`);
   if (account.active && !canRemoveActiveDuplicate(account))
     return m(msg`Switch to another account first.`);
@@ -600,8 +606,9 @@ export function autoSwitchNowBlockedReason(
   group: Pick<ProviderAccountGroup, "warning">,
   switchingId: ProviderAccountId | null,
   targetId: ProviderAccountId,
+  m: MessageResolver = mSource,
 ) {
-  return switchBlockedReason(group, accountSwitchState(switchingId, targetId));
+  return switchBlockedReason(group, accountSwitchState(switchingId, targetId), m);
 }
 
 /** Closing a rename clears only that row's editor. */
@@ -617,6 +624,7 @@ export function renameRestoresFocus(how: "enter" | "escape" | "blur") {
 export function switchBlockedReason(
   group: Pick<ProviderAccountGroup, "warning">,
   switchState: SwitchState,
+  m: MessageResolver = mSource,
 ) {
   if (group.warning) return m(msg`Switching is paused. See the warning above.`);
   if (switchState === "other") return m(msg`Another switch is in progress.`);
@@ -651,7 +659,7 @@ export function accountPrimaryAction(
 }
 
 /** Line 2 of the identity cell. An email already shown as the name is not repeated. */
-export function accountSubtitle(account: ProviderAccount) {
+export function accountSubtitle(account: ProviderAccount, m: MessageResolver = mSource) {
   const sameAsLabel = account.email?.toLowerCase() === account.label.trim().toLowerCase();
   if (account.email && !sameAsLabel) return account.email;
   if (account.kind === "default") return m(msg`Original login`);
@@ -676,6 +684,7 @@ export function accountSwitchSuccess(
   switchMode: ProviderAccountGroup["switchMode"],
   label: string,
   driver: ProviderAccountDriver,
+  m: MessageResolver = mSource,
 ) {
   const provider = ACCOUNT_DRIVER_LABELS[driver];
   return switchMode === "hot"
@@ -712,6 +721,7 @@ export function stopTurnsCopy(
   label: string,
   runningTurnCount: number,
   driver: ProviderAccountDriver,
+  m: MessageResolver = mSource,
 ) {
   const provider = ACCOUNT_DRIVER_LABELS[driver];
   const one = runningTurnCount === 1;
@@ -731,6 +741,7 @@ export function autoSwitchToastTitle(
   driver: ProviderAccountDriver,
   toLabel: string,
   deviceLabel?: string,
+  m: MessageResolver = mSource,
 ) {
   const provider = ACCOUNT_DRIVER_LABELS[driver];
   return deviceLabel
@@ -757,55 +768,45 @@ export type AutoSwitchBadge = {
 };
 
 const AUTO_SWITCH_BADGES: Partial<
-  Record<ProviderAccountGroup["autoSwitch"]["state"], AutoSwitchBadge>
+  Record<ProviderAccountGroup["autoSwitch"]["state"], Unresolved<AutoSwitchBadge>>
 > = {
   watching: {
-    get label() {
-      return m(msg`On`);
-    },
+    label: msg`On`,
     variant: "success",
   },
   pending: {
-    get label() {
-      return m(msg`Waiting for turns`);
-    },
+    label: msg`Waiting for turns`,
     variant: "warning",
   },
   waiting: {
-    get label() {
-      return m(msg`Waiting`);
-    },
+    label: msg`Waiting`,
     variant: "secondary",
   },
   paused: {
-    get label() {
-      return m(msg`Paused`);
-    },
+    label: msg`Paused`,
     variant: "secondary",
   },
-};
-
-const AUTO_SWITCH_ENDGAME_BADGE: AutoSwitchBadge = {
-  get label() {
-    return m(msg`Endgame`);
-  },
-  variant: "outline",
 };
 
 /** Shown next to the state badge while every account runs down to 1% of its weekly limit. */
 export function autoSwitchEndgameBadge(
   autoSwitch: Pick<ProviderAccountGroup["autoSwitch"], "enabled" | "endgame">,
+  m: MessageResolver = mSource,
 ) {
-  return autoSwitch.enabled && autoSwitch.endgame ? AUTO_SWITCH_ENDGAME_BADGE : undefined;
+  return autoSwitch.enabled && autoSwitch.endgame
+    ? { label: m(msg`Endgame`), variant: "outline" as const }
+    : undefined;
 }
 
 /** Line 2 of the auto-switch bar plus its state badge, first match wins. */
 export function autoSwitchStatus(
   group: Pick<ProviderAccountGroup, "switchMode" | "autoSwitch" | "accounts">,
   event?: ProviderAccountAutoSwitchEvent,
+  m: MessageResolver = mSource,
 ) {
   const { autoSwitch } = group;
-  const badge = autoSwitch.enabled ? AUTO_SWITCH_BADGES[autoSwitch.state] : undefined;
+  const badgeTemplate = autoSwitch.enabled ? AUTO_SWITCH_BADGES[autoSwitch.state] : undefined;
+  const badge = badgeTemplate ? { ...badgeTemplate, label: m(badgeTemplate.label) } : undefined;
   if (!autoSwitch.enabled) return { text: AUTO_SWITCH_OFF_TEXT[group.switchMode] };
   const target = pendingAutoSwitchAccount(group);
   if (target) {
@@ -847,7 +848,7 @@ export const AUTO_SWITCH_EXCLUDED_HELP =
   "Auto-switch won't switch to this account. You can still switch manually.";
 
 /** Tooltip on the ⋯ menu's exclude/include item. */
-export function autoSwitchExclusionHelp(excluded: boolean) {
+export function autoSwitchExclusionHelp(excluded: boolean, m: MessageResolver = mSource) {
   return excluded
     ? m(msg`Auto-switch can switch to this account again.`)
     : m(
@@ -864,6 +865,7 @@ export function windowPrimerStatus(
   accounts: readonly (Pick<ProviderAccount, "id" | "label"> &
     Partial<Pick<ProviderAccount, "usage">>)[],
   now: number,
+  m: MessageResolver = mSource,
 ) {
   if (accounts.length > 0 && accounts.every((account) => hasNoSessionLimit(account.usage))) {
     return m(msg`These accounts have no 5-hour windows to start.`);
@@ -876,7 +878,7 @@ export function windowPrimerStatus(
   const last =
     primer.lastPrimedAt === undefined
       ? undefined
-      : `Started ${labelOf(primer.lastPrimedAccountId)}'s window ${formatAgo(now - Date.parse(primer.lastPrimedAt), true)}.`;
+      : `Started ${labelOf(primer.lastPrimedAccountId)}'s window ${formatAgo(now - Date.parse(primer.lastPrimedAt), true, m)}.`;
   const lastAge =
     primer.lastPrimedAt === undefined ? Infinity : now - Date.parse(primer.lastPrimedAt);
   if (last && lastAge < RECENT_WINDOW_START_MS) return last;

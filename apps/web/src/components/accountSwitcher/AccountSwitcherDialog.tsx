@@ -10,7 +10,7 @@ import {
   type ProviderAccountAutoSwitchEvent,
   type ProviderAccountId,
 } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { HistoryIcon, MonitorIcon, TriangleAlertIcon, UnplugIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -69,6 +69,7 @@ export function AccountSwitcherDialog({
   /** Set when the selected device went offline; only the selector stays usable. */
   offlineDeviceLabel?: string | undefined;
 }) {
+  const messages = useMessages();
   const gt = useGT();
   const popupRef = useRef<HTMLDivElement>(null);
   const [activityOpen, setActivityOpen] = useState(false);
@@ -102,10 +103,15 @@ export function AccountSwitcherDialog({
     if (
       !environmentId ||
       pendingIds.current.has(account.id) ||
-      !accountFreshness(account, Date.now(), {
-        refreshing: false,
-        cooldownUntil: (manualRefreshedAt.get(account.id) ?? 0) + USAGE_REFRESH_COOLDOWN_MS,
-      })?.canRefresh
+      !accountFreshness(
+        account,
+        Date.now(),
+        {
+          refreshing: false,
+          cooldownUntil: (manualRefreshedAt.get(account.id) ?? 0) + USAGE_REFRESH_COOLDOWN_MS,
+        },
+        messages,
+      )?.canRefresh
     )
       return;
     track(account.id, true);

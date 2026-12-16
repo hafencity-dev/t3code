@@ -12,7 +12,7 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { usageProbeFailureDetails } from "../../fork/claudeUsageProbe.ts";
-import { query as claudeQuery, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { hasClaudeManagedMcpConfig, makeClaudeEnvironment } from "../Drivers/ClaudeHome.ts";
 import { readClaudeSettingsEnv } from "../Drivers/ClaudeSkills.ts";
 import { resolveClaudeSdkExecutablePath } from "../Drivers/ClaudeExecutable.ts";
@@ -75,6 +75,10 @@ export const probeAccountUsage = Effect.fn("providerAccounts.probeUsage")(functi
     );
     const managedMcpConfig = yield* hasClaudeManagedMcpConfig();
     const spawnVia = yield* claudeProbeSpawnVia;
+    const { query: claudeQuery } = yield* Effect.tryPromise({
+      try: () => import("@anthropic-ai/claude-agent-sdk"),
+      catch: (cause) => new ClaudeAccountUsageProbeError({ cause }),
+    });
     const result = yield* Effect.tryPromise({
       try: async (signal) => {
         const abort = new AbortController();

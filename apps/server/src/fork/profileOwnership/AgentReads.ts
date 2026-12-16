@@ -40,8 +40,8 @@ export function guardAgentReads(
     );
   return {
     ...store,
-    listActiveThreads: (projectId) =>
-      store.listActiveThreads(projectId).pipe(Effect.flatMap(visibleList)),
+    listActiveThreads: (projectId, liveCandidatesOnly) =>
+      store.listActiveThreads(projectId, liveCandidatesOnly).pipe(Effect.flatMap(visibleList)),
     listActiveShellIndex: () => store.listActiveShellIndex().pipe(Effect.flatMap(visibleList)),
     getThreadShell: (id) =>
       allows(id).pipe(

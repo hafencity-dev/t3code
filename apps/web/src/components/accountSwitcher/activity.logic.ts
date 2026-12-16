@@ -3,8 +3,8 @@ import type {
   ProviderAccountDriver,
   ProviderAccountsActivityInput,
 } from "@t3tools/contracts";
-import { msg } from "gt-react";
-import { m, type MessageResolver } from "~/i18n/messages";
+import { mSource, msg } from "gt-react";
+import type { MessageResolver } from "~/i18n/messages";
 import { formatAgo } from "./accounts.logic";
 
 /** Entries per "Load more" step; the log itself keeps 500. */
@@ -54,10 +54,6 @@ export interface ActivityView {
   readonly auto: boolean;
 }
 
-const name = (label: string | undefined): ActivityPart => ({
-  text: label ?? m(msg`an account`),
-  strong: true,
-});
 const text = (value: string): ActivityPart => ({ text: value });
 
 function thresholds(entry: ProviderAccountActivityEntry) {
@@ -71,8 +67,12 @@ function thresholds(entry: ProviderAccountActivityEntry) {
 /** The whole row as the user reads it. Unknown future kinds never reach here (decode). */
 export function activityView(
   entry: ProviderAccountActivityEntry,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ActivityView {
+  const name = (label: string | undefined): ActivityPart => ({
+    text: label ?? resolve(msg`an account`),
+    strong: true,
+  });
   const { labels } = entry;
   const detail = entry.reason;
   const base = {
@@ -238,7 +238,7 @@ const startOfDay = (at: number) => {
 };
 
 /** `Today`, `Yesterday`, then `Mon, 22 Sep` in the viewer's locale (with the year if not this year). */
-export function activityDayLabel(at: number, now: number) {
+export function activityDayLabel(at: number, now: number, m: MessageResolver = mSource) {
   const days = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000);
   if (days === 0) return m(msg`Today`);
   if (days === 1) return m(msg`Yesterday`);
@@ -261,6 +261,7 @@ export interface ActivityDay {
 export function groupActivityByDay(
   entries: readonly ProviderAccountActivityEntry[],
   now: number,
+  m: MessageResolver = mSource,
 ): ActivityDay[] {
   const days: { key: string; label: string; entries: ProviderAccountActivityEntry[] }[] = [];
   for (const entry of entries) {
@@ -268,7 +269,7 @@ export function groupActivityByDay(
     const key = String(startOfDay(at));
     const last = days.at(-1);
     if (last?.key === key) last.entries.push(entry);
-    else days.push({ key, label: activityDayLabel(at, now), entries: [entry] });
+    else days.push({ key, label: activityDayLabel(at, now, m), entries: [entry] });
   }
   return days;
 }
@@ -279,9 +280,9 @@ export function activityClock(at: string) {
 }
 
 /** Tooltip on the time: full timestamp and how long ago. */
-export function activityTimestamp(at: string, now: number) {
+export function activityTimestamp(at: string, now: number, m: MessageResolver = mSource) {
   const date = new Date(at);
-  return `${date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" })} · ${formatAgo(now - date.getTime(), true)}`;
+  return `${date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" })} · ${formatAgo(now - date.getTime(), true, m)}`;
 }
 
 /** The end-of-list line once nothing older is left to load. */

@@ -1,4 +1,4 @@
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -237,17 +237,18 @@ export function AccountRow({
   onSignIn: () => void;
   onRemove: () => void;
 }) {
+  const messages = useMessages();
   const gt = useGT();
-  const message = accountStatusMessage(account, keeperLabel);
+  const message = accountStatusMessage(account, keeperLabel, messages);
   const antigravityQuotaPool =
     group.driver === "antigravity"
       ? (group.autoSwitch.antigravityQuotaPool ?? "gemini")
       : undefined;
   const unsupported = account.usage?.unavailable?.reason === "unsupported";
   const primary = accountPrimaryAction(account, group, switchState);
-  const switchReason = switchBlockedReason(group, switchState);
-  const subtitle = accountSubtitle(account);
-  const removeReason = removeBlockedReason(account, signingIn);
+  const switchReason = switchBlockedReason(group, switchState, messages);
+  const subtitle = accountSubtitle(account, messages);
+  const removeReason = removeBlockedReason(account, signingIn, messages);
   const removeButton = (
     <Button
       variant="destructive-outline"
