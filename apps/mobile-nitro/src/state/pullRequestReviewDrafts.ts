@@ -9,6 +9,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-i18n";
+import { useEffect } from "react";
 
 import { m as mNow } from "../i18n/messages.ts";
 import { t3Platform } from "../platform/native.ts";
@@ -37,12 +38,18 @@ let saved: Readonly<Record<string, ReviewDraft>> | undefined;
 function load() {
   loading ??= t3Platform()
     .readCacheFile(DRAFTS_FILE)
-    .catch(() => undefined)
     .then((raw) => {
       const document = raw === undefined ? undefined : decodeDocument(raw);
       const drafts = document?._tag === "Some" ? document.value.drafts : {};
       saved = drafts;
       appAtomRegistry.set(state, { drafts, ready: true, error: null });
+    })
+    .catch(() => {
+      loading = undefined;
+      appAtomRegistry.set(state, {
+        ...appAtomRegistry.get(state),
+        error: mNow(msg("Could not restore review drafts. Reopen this screen to retry.")),
+      });
     });
   return loading;
 }
@@ -79,7 +86,10 @@ function flush(): Promise<boolean> {
 
 /** The pull request's unsent summary, comment and line comments, saved across launches. */
 export function usePullRequestReviewDraft(params: Parameters<typeof pullRequestReviewKey>[0]) {
-  void load();
+  // Retry the file read on reopen, never on the render that reports a failed read.
+  useEffect(() => {
+    void load();
+  }, []);
   const snapshot = useAtomValue(state);
   const key = pullRequestReviewKey(params);
   const update = (transform: (current: ReviewDraft) => ReviewDraft) => {

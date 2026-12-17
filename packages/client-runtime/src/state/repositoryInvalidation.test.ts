@@ -37,6 +37,7 @@ import {
   observeRepositoryChange,
   workingCopyRevisionAtom,
 } from "./repositoryInvalidation.ts";
+import * as VcsStatuses from "./vcsStatuses.ts";
 import { createVcsEnvironmentAtoms } from "./vcs.ts";
 import { vcsRefsCacheStateAtom } from "./vcsRefInvalidation.ts";
 import { createWorkingCopyEnvironmentAtoms } from "./workingCopy.ts";
@@ -242,9 +243,12 @@ const makeClient = Effect.fn("makeClient")(function* (options: {
     clear: () => Effect.void,
   });
   const runtime = Atom.runtime(
-    Layer.merge(
-      Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, environmentRegistry),
-      Layer.succeed(Persistence.EnvironmentCacheStore, cache),
+    Layer.provideMerge(
+      VcsStatuses.layer,
+      Layer.merge(
+        Layer.succeed(EnvironmentRegistry.EnvironmentRegistry, environmentRegistry),
+        Layer.succeed(Persistence.EnvironmentCacheStore, cache),
+      ),
     ),
   );
   const registry = yield* Effect.acquireRelease(Effect.sync(AtomRegistry.make), (registry) =>

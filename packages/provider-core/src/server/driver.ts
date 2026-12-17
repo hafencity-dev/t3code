@@ -91,6 +91,8 @@ export interface ProviderInstance {
       profile: string,
     ) => Effect.Effect<ServerProviderUsageLimits, ProviderSetupError>;
   };
+  /** When the login's allowance is narrower than the session credential binding. */
+  readonly usageLimitKey?: string;
   readonly acpSessionManagement?: {
     readonly listSessions: (input: {
       readonly cwd: string;
