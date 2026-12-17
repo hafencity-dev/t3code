@@ -6,7 +6,9 @@ import {
 } from "@t3tools/contracts";
 import { Identity } from "@t3tools/shared/fork/profileGitHub";
 import * as Effect from "effect/Effect";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Predicate from "effect/Predicate";
+import type { AuthenticatedSession } from "../../auth/EnvironmentAuth.ts";
 import { ServerSecretStore } from "../../auth/ServerSecretStore.ts";
 import { ServerConfig } from "../../config.ts";
 import * as ThreadOwnership from "../profileOwnership/ThreadOwnership.ts";
@@ -17,20 +19,46 @@ export const load = Effect.gen(function* () {
   const secrets = yield* ServerSecretStore;
   const profiles = yield* Effect.promise(() => makeLocalProfiles(stateDir, secrets));
   const owners = yield* ThreadOwnership.load;
-  return { profiles, owners };
+  return { profiles, owners, sql: yield* SqlClient.SqlClient };
 });
 
 type Host = Effect.Success<typeof load>;
 export type Access = ReturnType<typeof forSession>;
 
+// Only an authenticated Connect key survives session rotation. A new approval of the same
+// key has a different approved_at, so removing a device also retires its profile selection.
+export const forPrincipal = Effect.fn("ProfileAccess.forPrincipal")(function* (
+  host: Host,
+  principal: Pick<AuthenticatedSession, "sessionId" | "subject" | "method" | "proofKeyThumbprint">,
+) {
+  if (
+    principal.subject === "cloud-connect" &&
+    principal.method === "dpop-access-token" &&
+    principal.proofKeyThumbprint
+  ) {
+    const [device] = yield* host.sql<{
+      approved_at: string;
+    }>`SELECT approved_at FROM auth_connect_devices WHERE proof_key_thumbprint = ${principal.proofKeyThumbprint}`.pipe(
+      Effect.orDie,
+    );
+    if (device)
+      return forSession(host, `connect:${principal.proofKeyThumbprint}:${device.approved_at}`);
+  }
+  // The host's own Electron backend replaces its local bearer session at every launch.
+  if (principal.subject === "desktop-bootstrap" && principal.method === "bearer-access-token")
+    return forSession(host, "desktop:local");
+  return forSession(host, principal.sessionId);
+});
+
 export function forSession({ profiles, owners }: Host, sessionId: string) {
   const enabled = profiles.enabled();
-  const activeId = profiles.current(sessionId);
+  const selected = profiles.selection(sessionId);
+  const activeId = selected();
   const login = activeId ? profiles.githubLogin(activeId) : undefined;
   const revision = activeId ? profiles.githubRevision(activeId) : undefined;
   const valid = () =>
     enabled === profiles.enabled() &&
-    profiles.current(sessionId) === activeId &&
+    selected() === activeId &&
     (!activeId || revision === profiles.githubRevision(activeId));
   const invalidated = Effect.callback<void>((resume) => {
     const check = () => {

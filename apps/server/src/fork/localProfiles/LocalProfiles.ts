@@ -31,14 +31,21 @@ const Entry = Schema.Struct({
   github: Schema.optionalKey(Schema.Struct({ login, key: uuid })),
 });
 type Entry = typeof Entry.Type;
+const Grant = Schema.Struct({
+  device: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)),
+  profile: Schema.Union([uuid, Schema.Literal("legacy")]),
+});
+const deviceDigest = (key: string) => NodeCrypto.createHash("sha256").update(key).digest("hex");
 const fileSchema = Schema.fromJsonString(
   Schema.Struct({
     version: Schema.Literal(1),
     profiles: Schema.Array(Entry).check(Schema.isMinLength(1)),
+    grants: Schema.optionalKey(Schema.Array(Grant)),
   }),
 );
 const encodeProfiles = Schema.encodeSync(fileSchema);
 const error = (message: string) => new LocalProfileError({ message });
+const isProfileError = Schema.is(LocalProfileError);
 const storageError = () => error("Could not save local profiles.");
 const invalidPassword = () => error("The profile or password is incorrect.");
 const secretName = (key: string) => `local-profile-github-${key}`;
@@ -87,25 +94,35 @@ const verifyGitHub = (token: Redacted.Redacted<string>) =>
 async function openRegistry(directory: string, secrets: Secrets) {
   const path = NodePath.join(directory, "profiles.json");
   let entries: readonly Entry[] = [];
+  const grants = new Map<string, string>();
   try {
-    entries = Schema.decodeSync(fileSchema)(await NodeFSP.readFile(path, "utf8")).profiles;
+    const file = Schema.decodeSync(fileSchema)(await NodeFSP.readFile(path, "utf8"));
+    entries = file.profiles;
+    for (const { device, profile } of file.grants ?? []) {
+      if (profile === "legacy" || entries.some(({ id }) => id === profile))
+        grants.set(device, profile);
+    }
   } catch (cause) {
     if (!(cause instanceof Error && "code" in cause && cause.code === "ENOENT"))
       throw error("Could not load local profiles.");
   }
-  const grants = new Map<string, string>();
+  const fileWrites = Semaphore.makeUnsafe(1);
   const listeners = new Set<() => void>();
   const failures = new Map<string, { count: number; retryAt: number }>();
   const pending = new Map<string, { cancelled: boolean }>();
   const writes = Semaphore.makeUnsafe(1);
   const enabled = () => entries.length > 0;
-  const current = (sessionId: string) => (enabled() ? (grants.get(sessionId) ?? null) : "legacy");
+  const selected = (device: string) => (enabled() ? (grants.get(device) ?? null) : "legacy");
+  const selection = (key: string) => {
+    const device = deviceDigest(key);
+    return () => selected(device);
+  };
   const notify = () => {
     for (const listener of listeners) listener();
   };
-  const snapshot = (sessionId: string): LocalProfilesSnapshot => ({
+  const snapshot = (device: string): LocalProfilesSnapshot => ({
     enabled: enabled(),
-    activeId: current(sessionId),
+    activeId: selected(device),
     profiles: entries.map(({ id, name, github }) => ({
       id,
       name,
@@ -113,25 +130,49 @@ async function openRegistry(directory: string, secrets: Secrets) {
     })),
   });
 
-  const persist = (entry: Entry) =>
+  // Keep the file lock separate from password and GitHub verification so Lock can cancel either.
+  const persist = (
+    device: string,
+    update?: { id: string; entry?: Entry; revokeOthers?: boolean; ticket: { cancelled: boolean } },
+  ) =>
     Effect.tryPromise({
       try: async () => {
-        const profiles = entries.some(({ id }) => id === entry.id)
-          ? entries.map((old) => (old.id === entry.id ? entry : old))
-          : [...entries, entry];
-        const data = encodeProfiles({ version: 1, profiles });
+        if (update?.ticket.cancelled) throw error("Profile was locked.");
+        const entry = update?.entry;
+        const profiles = !entry
+          ? entries
+          : entries.some(({ id }) => id === entry.id)
+            ? entries.map((old) => (old.id === entry.id ? entry : old))
+            : [...entries, entry];
+        if (profiles.length === 0) return;
+        const next = new Map(grants);
+        if (update?.revokeOthers) {
+          for (const [other, id] of next) if (id === update.id) next.delete(other);
+        }
+        if (update) next.set(device, update.id);
+        else next.delete(device);
+        const data = encodeProfiles({
+          version: 1,
+          profiles,
+          grants: Array.from(next, ([device, profile]) => ({ device, profile })),
+        });
         await NodeFSP.mkdir(directory, { recursive: true, mode: 0o700 });
         const temporary = `${path}.${NodeCrypto.randomUUID()}.tmp`;
         try {
           await NodeFSP.writeFile(temporary, data, { mode: 0o600, flag: "wx", flush: true });
           await NodeFSP.rename(temporary, path);
           entries = profiles;
+          // A lock may have removed another device while the rename was in flight.
+          if (update?.revokeOthers) {
+            for (const [other, id] of grants) if (id === update.id) grants.delete(other);
+          }
+          if (update && !update.ticket.cancelled) grants.set(device, update.id);
         } finally {
           await NodeFSP.rm(temporary, { force: true }).catch(() => undefined);
         }
       },
-      catch: storageError,
-    });
+      catch: (cause) => (isProfileError(cause) ? cause : storageError()),
+    }).pipe(fileWrites.withPermits(1));
 
   const verify = Effect.fn("LocalProfiles.verify")(function* (
     id: string | null,
@@ -153,33 +194,41 @@ async function openRegistry(directory: string, secrets: Secrets) {
     return entry;
   });
 
-  const handlers = (sessionId: string) => {
-    const list = () => snapshot(sessionId);
+  const handlers = (key: string) => {
+    const device = deviceDigest(key);
+    const list = () => snapshot(device);
     // Serialize the file replacements and cap concurrent scrypt memory. A lock must
     // take effect immediately, even while a previous unlock is waiting for its hash.
     const mutate = (
       operation: (
         check: Effect.Effect<void, LocalProfileError>,
-      ) => Effect.Effect<string, LocalProfileError>,
+        save: (
+          id: string,
+          entry?: Entry,
+          revokeOthers?: boolean,
+        ) => Effect.Effect<void, LocalProfileError>,
+      ) => Effect.Effect<void, LocalProfileError>,
     ) =>
       Effect.suspend(() => {
-        if (pending.has(sessionId) || pending.size >= 16)
+        if (pending.has(device) || pending.size >= 16)
           return Effect.fail(error("Try again in a moment."));
         const ticket = { cancelled: false };
-        pending.set(sessionId, ticket);
+        pending.set(device, ticket);
         const check = Effect.suspend(() =>
           ticket.cancelled ? Effect.fail(error("Profile was locked.")) : Effect.void,
         );
         return Effect.gen(function* () {
           yield* check;
-          const id = yield* operation(check);
-          if (!ticket.cancelled && enabled()) grants.set(sessionId, id);
+          yield* operation(check, (id, entry, revokeOthers = false) =>
+            persist(device, { id, ...(entry ? { entry } : {}), revokeOthers, ticket }),
+          );
           notify();
+          yield* check;
           return list();
         }).pipe(
           Effect.uninterruptible,
           writes.withPermits(1),
-          Effect.ensuring(Effect.sync(() => pending.delete(sessionId))),
+          Effect.ensuring(Effect.sync(() => pending.delete(device))),
         );
       });
     const revoke = (id: string) => {
@@ -190,13 +239,13 @@ async function openRegistry(directory: string, secrets: Secrets) {
     return {
       [WS_METHODS.localProfilesList]: () => Effect.sync(list),
       [WS_METHODS.localProfilesLock]: () =>
-        Effect.sync(() => {
-          revoke(sessionId);
+        Effect.suspend(() => {
+          revoke(device);
           notify();
-          return list();
-        }),
+          return persist(device).pipe(Effect.map(list));
+        }).pipe(Effect.uninterruptible),
       [WS_METHODS.localProfilesCreate]: (input: LocalProfileCreateInput) =>
-        mutate((check) =>
+        mutate((check, save) =>
           Effect.gen(function* () {
             const name = input.name.normalize("NFKC").trim();
             if (!name || name.length > 64 || /\p{Cc}/u.test(name))
@@ -212,36 +261,32 @@ async function openRegistry(directory: string, secrets: Secrets) {
               ...(yield* credentials(input.password)),
             };
             yield* check;
-            yield* persist(entry);
-            return entry.id;
+            yield* save(entry.id, entry);
           }),
         ),
       [WS_METHODS.localProfilesUnlock]: (input: LocalProfileUnlockInput) =>
-        mutate((check) =>
+        mutate((check, save) =>
           Effect.gen(function* () {
-            if (input.id === "legacy") return "legacy";
+            if (input.id === "legacy") return yield* save("legacy");
             const entry = yield* verify(input.id, input.password);
             yield* check;
-            return entry.id;
+            yield* save(entry.id);
           }),
         ),
       [WS_METHODS.localProfilesChangePassword]: (input: LocalProfileChangePasswordInput) =>
-        mutate((check) =>
+        mutate((check, save) =>
           Effect.gen(function* () {
-            if (current(sessionId) !== input.id) return yield* invalidPassword();
+            if (selected(device) !== input.id) return yield* invalidPassword();
             const entry = yield* verify(input.id, input.password);
             const updated = { ...entry, ...(yield* credentials(input.newPassword)) };
             yield* check;
-            yield* persist(updated);
-            for (const [other, id] of grants)
-              if (other !== sessionId && id === entry.id) revoke(other);
-            return entry.id;
+            yield* save(entry.id, updated, true);
           }),
         ),
       [WS_METHODS.localProfilesAssignGitHub]: (input: LocalProfileAssignGitHubInput) =>
-        mutate((check) =>
+        mutate((check, save) =>
           Effect.gen(function* () {
-            const entry = yield* verify(current(sessionId), input.password);
+            const entry = yield* verify(selected(device), input.password);
             yield* check;
             const token = Redacted.value(input.token).trim();
             const { github: previous, ...profile } = entry;
@@ -257,7 +302,7 @@ async function openRegistry(directory: string, secrets: Secrets) {
             }
             const replacement = updated.github;
             yield* check.pipe(
-              Effect.andThen(persist(updated)),
+              Effect.andThen(save(entry.id, updated)),
               Effect.onError(() =>
                 replacement
                   ? secrets.remove(secretName(replacement.key)).pipe(Effect.ignore)
@@ -265,7 +310,6 @@ async function openRegistry(directory: string, secrets: Secrets) {
               ),
             );
             if (previous) yield* secrets.remove(secretName(previous.key)).pipe(Effect.ignore);
-            return entry.id;
           }),
         ),
     };
@@ -273,7 +317,8 @@ async function openRegistry(directory: string, secrets: Secrets) {
   const github = (profileId: string) => entries.find(({ id }) => id === profileId)?.github;
   return {
     enabled,
-    current,
+    current: (key: string) => selection(key)(),
+    selection,
     handlers,
     subscribe(listener: () => void) {
       listeners.add(listener);

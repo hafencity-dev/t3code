@@ -5154,7 +5154,7 @@ export const makeWsRoute = <E, R>(
       const ackWindow = parseSocketAckWindow(
         url.value.searchParams.get(SOCKET_ACK_WINDOW_QUERY_PARAM),
       );
-      const access = ProfileAccess.forSession(yield* ProfileAccess.load, session.sessionId);
+      const access = yield* ProfileAccess.forPrincipal(yield* ProfileAccess.load, session);
       const middleware = Layer.merge(
         RpcAuthorization.layer(
           session.scopes,

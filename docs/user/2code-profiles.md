@@ -6,7 +6,9 @@ The first profile turns on profiles for that host. Anyone already connected to t
 
 On another device, connect to the same host, select the existing profile and choose **Unlock**. On mobile, open the host in Settings. A different host has its own profiles. Older clients need an update to unlock a profile.
 
-**Lock** hides your chats on the current session. Switching profiles reloads the window and leaves running agents on the host. **Change password** also locks other sessions using that profile. Restarting the host locks all profiles. Private chats do not send activity notifications through the shared relay.
+After unlocking a profile, you can leave 2code idle, reconnect or restart the host. T3 Connect remembers your choice on each approved device. The host’s desktop app remembers its own choice. In other browsers and clients, the selection lasts for the authenticated session. A new browser session or a device that you remove and approve again needs another unlock.
+
+Choose **Lock** before handing your device to someone else. It stays locked after a restart. Switching profiles reloads the window and leaves running agents on the host. **Change password** locks the profile on all other devices. Private chats do not send activity notifications through the shared relay.
 
 ## Connect GitHub
 

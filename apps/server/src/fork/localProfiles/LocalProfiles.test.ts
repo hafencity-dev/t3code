@@ -8,6 +8,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import { FetchHttpClient } from "effect/http";
 import * as TestClock from "effect/testing/TestClock";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
@@ -65,7 +66,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("local profiles",
         expect(profiles.githubLogin(id)).toBeUndefined();
       }),
   );
-  it.effect("enables explicitly, isolates sessions and keeps only password verifiers on disk", () =>
+  it.effect("enables explicitly, isolates sessions and keeps passwords off disk", () =>
     Effect.gen(function* () {
       const { fs, file, open, profiles, a, b, path } = yield* fixture;
       expect(yield* a[methods.localProfilesList]()).toEqual({
@@ -102,10 +103,61 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("local profiles",
       yield* fs.copy(path.dirname(path.dirname(file)), path.join(copy, "fork"));
       const reopened = yield* open(copy);
       expect(reopened.current("a")).toBeNull();
+      expect(reopened.current("b")).toBeNull();
       expect(
         (yield* reopened.handlers("b")[methods.localProfilesUnlock]({ id, password: newPassword }))
           .activeId,
       ).toBe(id);
+    }),
+  );
+
+  it.effect("restores only the last unlocked profile per device and persists manual locks", () =>
+    Effect.gen(function* () {
+      const { fs, file, open, profiles, path } = yield* fixture;
+      const restart = Effect.fnUntraced(function* () {
+        const copy = yield* fs.makeTempDirectoryScoped();
+        yield* fs.copy(path.dirname(path.dirname(file)), path.join(copy, "fork"));
+        return yield* open(copy);
+      });
+      const device = "connect:private-device-key:approved";
+      const other = "second-session";
+      const first = profiles.handlers(device);
+      const alice = (yield* first[methods.localProfilesCreate]({ name: "Alice", password }))
+        .activeId!;
+      const second = profiles.handlers(other);
+      const bob = (yield* second[methods.localProfilesCreate]({ name: "Bob", password })).activeId!;
+      yield* TestClock.adjust("30 days");
+      const reopened = yield* restart();
+      expect(reopened.current(device)).toBe(alice);
+      expect(reopened.current(other)).toBe(bob);
+      expect(reopened.current("unknown")).toBeNull();
+      const raw = yield* fs.readFileString(file);
+      expect(raw).not.toContain("private-device-key");
+      expect(raw).not.toContain(other);
+      yield* first[methods.localProfilesUnlock]({ id: bob, password });
+      expect((yield* restart()).current(device)).toBe(bob);
+      yield* first[methods.localProfilesLock]();
+      const locked = yield* restart();
+      expect(locked.current(device)).toBeNull();
+      expect(locked.current(other)).toBe(bob);
+      const beforeGrants = Schema.fromJsonString(
+        Schema.Struct({ version: Schema.Number, profiles: Schema.Array(Schema.Unknown) }),
+      );
+      const legacyCopy = yield* fs.makeTempDirectoryScoped();
+      const original = path.join(legacyCopy, "fork", "local-profiles");
+      yield* fs.makeDirectory(original, { recursive: true });
+      yield* fs.writeFileString(
+        path.join(original, "profiles.json"),
+        yield* Schema.decodeEffect(beforeGrants)(raw).pipe(
+          Effect.flatMap(Schema.encodeEffect(beforeGrants)),
+        ),
+      );
+      const previousVersion = yield* open(legacyCopy);
+      expect(previousVersion.current(other)).toBeNull();
+      expect(
+        (yield* previousVersion.handlers(other)[methods.localProfilesUnlock]({ id: bob, password }))
+          .activeId,
+      ).toBe(bob);
     }),
   );
 

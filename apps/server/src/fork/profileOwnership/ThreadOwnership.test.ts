@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { ORCHESTRATION_V2_WS_METHODS, WS_METHODS } from "@t3tools/contracts";
+import { AuthSessionId, ORCHESTRATION_V2_WS_METHODS, WS_METHODS } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -70,6 +70,67 @@ it.effect(
       assert.isFalse(index.hasTaskOwner("missing"));
       assert.deepEqual(yield* sql`SELECT * FROM fork_profile_thread_owners`, []);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+);
+
+it.effect(
+  "a Connect profile follows an approved device across session renewal and stops at reapproval",
+  () =>
+    Effect.gen(function* () {
+      const host = yield* ProfileAccess.load;
+      const sql = yield* SqlClient.SqlClient;
+      const connect = (id: string, key: string) =>
+        ProfileAccess.forPrincipal(host, {
+          sessionId: AuthSessionId.make(id),
+          subject: "cloud-connect",
+          method: "dpop-access-token",
+          proofKeyThumbprint: key,
+        });
+      yield* sql`INSERT INTO auth_connect_devices (proof_key_thumbprint, approved_at) VALUES ('first','2026-01-01'),('second','2026-01-01')`;
+      const password = Redacted.make("only-in-the-test");
+      const alice = yield* (yield* connect("one", "first")).handlers[
+        WS_METHODS.localProfilesCreate
+      ]({ name: "Alice", password });
+      const renewed = yield* connect("two", "first");
+      assert.equal(renewed.snapshot.activeId, alice.activeId);
+      assert.isNull((yield* connect("three", "second")).snapshot.activeId);
+      yield* renewed.handlers[WS_METHODS.localProfilesLock]();
+      assert.isNull((yield* connect("one", "first")).snapshot.activeId);
+      yield* (yield* connect("two", "first")).handlers[WS_METHODS.localProfilesUnlock]({
+        id: alice.activeId!,
+        password,
+      });
+      yield* sql`UPDATE auth_connect_devices SET approved_at='2026-02-01' WHERE proof_key_thumbprint='first'`;
+      assert.isNull((yield* connect("four", "first")).snapshot.activeId);
+      const desktop = (id: string) =>
+        ProfileAccess.forPrincipal(host, {
+          sessionId: AuthSessionId.make(id),
+          subject: "desktop-bootstrap",
+          method: "bearer-access-token",
+        });
+      yield* (yield* desktop("local")).handlers[WS_METHODS.localProfilesUnlock]({
+        id: alice.activeId!,
+        password,
+      });
+      assert.equal((yield* desktop("next-launch")).snapshot.activeId, alice.activeId);
+      assert.isNull(
+        (yield* ProfileAccess.forPrincipal(host, {
+          sessionId: AuthSessionId.make("unpaired"),
+          subject: "desktop-bootstrap",
+          method: "browser-session-cookie",
+        })).snapshot.activeId,
+      );
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          ServerSecretStore.layer.pipe(
+            Layer.provideMerge(
+              ServerConfig.layerTest(process.cwd(), { prefix: "profile-devices-" }),
+            ),
+          ),
+          Sqlite.layerMemory,
+        ).pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+      ),
+    ),
 );
 
 it.effect("only the uploading profile can sign, send and discard draft attachments", () =>
