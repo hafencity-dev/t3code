@@ -153,6 +153,7 @@ export class ServerSecretStore extends Context.Service<
   ServerSecretStore,
   {
     readonly directory?: string;
+    readonly fileForProfileCommand?: (name: string) => Effect.Effect<string, SecretStoreNameError>; // fork: host-only credential binding
     readonly get: (name: string) => Effect.Effect<Option.Option<Uint8Array>, SecretStoreError>;
     readonly set: (name: string, value: Uint8Array) => Effect.Effect<void, SecretStoreError>;
     readonly create: (name: string, value: Uint8Array) => Effect.Effect<void, SecretStoreError>;
@@ -366,6 +367,7 @@ export const make = Effect.gen(function* () {
 
   return ServerSecretStore.of({
     directory: serverConfig.secretsDir,
+    fileForProfileCommand: resolveSecretPath,
     get,
     set,
     create,

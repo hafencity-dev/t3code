@@ -20,7 +20,12 @@ import * as Semaphore from "effect/Semaphore";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import type { ServerSecretStore } from "../../auth/ServerSecretStore.ts";
 
-type Secrets = Pick<ServerSecretStore["Service"], "create" | "get" | "remove">;
+import { bindGitHub, prepareProfileHome, profileHome } from "./ProfileHome.ts";
+
+type Secrets = Pick<
+  ServerSecretStore["Service"],
+  "create" | "get" | "remove" | "fileForProfileCommand"
+>;
 const uuid = Schema.String.check(Schema.isUUID(4));
 const login = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/u));
 const Entry = Schema.Struct({
@@ -194,6 +199,45 @@ async function openRegistry(directory: string, secrets: Secrets) {
     return entry;
   });
 
+  const homes = new Map<string, ReturnType<typeof profileHome>>();
+  const refreshBinding = Effect.fn("LocalProfiles.refreshBinding")(function* (
+    id: string,
+    paths = homes.get(id),
+  ) {
+    if (!paths) return;
+    const link = entries.find((entry) => entry.id === id)?.github;
+    const credential =
+      link && secrets.fileForProfileCommand
+        ? yield* secrets
+            .fileForProfileCommand(secretName(link.key))
+            .pipe(Effect.mapError(storageError))
+        : undefined;
+    yield* Effect.tryPromise({
+      try: () => bindGitHub(paths, link?.login, credential),
+      catch: storageError,
+    });
+  });
+  const workspace = Effect.fn("LocalProfiles.workspace")(function* (
+    id: string,
+    gh: string | null,
+    hostHome: string,
+  ) {
+    if (id !== "legacy" && !entries.some((entry) => entry.id === id))
+      return yield* invalidPassword();
+    const existing = homes.get(id);
+    if (existing) return existing;
+    const paths = profileHome(directory, id);
+    yield* Effect.tryPromise({
+      try: () => prepareProfileHome(paths, gh, hostHome),
+      catch: storageError,
+    });
+    return yield* Effect.gen(function* () {
+      yield* refreshBinding(id, paths);
+      homes.set(id, paths);
+      return paths;
+    }).pipe(writes.withPermits(1));
+  });
+
   const handlers = (key: string) => {
     const device = deviceDigest(key);
     const list = () => snapshot(device);
@@ -310,6 +354,14 @@ async function openRegistry(directory: string, secrets: Secrets) {
               ),
             );
             if (previous) yield* secrets.remove(secretName(previous.key)).pipe(Effect.ignore);
+            yield* refreshBinding(entry.id).pipe(
+              Effect.onError(() =>
+                Effect.sync(() => {
+                  homes.delete(entry.id);
+                  notify();
+                }),
+              ),
+            );
           }),
         ),
     };
@@ -317,6 +369,7 @@ async function openRegistry(directory: string, secrets: Secrets) {
   const github = (profileId: string) => entries.find(({ id }) => id === profileId)?.github;
   return {
     enabled,
+    workspace,
     current: (key: string) => selection(key)(),
     selection,
     handlers,

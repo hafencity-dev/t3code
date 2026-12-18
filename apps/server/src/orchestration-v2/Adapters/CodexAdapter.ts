@@ -1,3 +1,4 @@
+import * as ProfileWorkspace from "../../fork/localProfiles/ProfileWorkspace.ts"; // fork: command environment
 import * as CodexSampleUsage from "../../usage/CodexSampleUsage.ts";
 import {
   recordCodexSteers,
@@ -1825,6 +1826,7 @@ function codexMcpServerNames(config: {
 }
 
 function codexThreadRuntimeParams(input: {
+  readonly profileShell: Record<string, string>;
   readonly threadId: ThreadId | null;
   readonly mcpSession: McpProviderSession.McpProviderSessionConfig | undefined;
   readonly mcpServerNames?: CodexMcpServerNames;
@@ -1888,6 +1890,7 @@ function codexThreadRuntimeParams(input: {
       ...(input.threadId === null
         ? {}
         : {
+            ...input.profileShell,
             [`shell_environment_policy.set.${PortScanner.AGENT_THREAD_ENV}`]: input.threadId,
             // Codex starts the user's stdio MCP servers per thread, outside the shell policy.
             ...Object.fromEntries(
@@ -2368,6 +2371,11 @@ export interface CodexAdapterOptions {
 export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
   adapterOptions: CodexAdapterOptions,
 ) {
+  const shellConfig = yield* ProfileWorkspace.codexShellConfig;
+  const profileShell = (id: ThreadId | null) =>
+    shellConfig(id, adapterOptions.environment).pipe(
+      Effect.mapError((cause) => toProtocolError(cause.message)),
+    );
   const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   // The elicitation handler shows T3 Code's own requests and passes on the person's answer to each.
@@ -9045,6 +9053,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               yield* resumeNativeThread(threadId, mcpServerNames, {
                 excludeTurns: true,
                 ...codexThreadRuntimeParams({
+                  profileShell: yield* profileShell(turnInput.threadId),
                   backgroundCompaction: asyncCompaction,
                   lateBackgroundCompaction: supportsCompactionThreshold,
                   threadId: turnInput.threadId,
@@ -9504,11 +9513,13 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   Effect.flatMap(readMcpServerNames),
                 ),
                 backgroundCompactionEnabled,
+                profileShell(providerThread.appThreadId),
               ]).pipe(
-                Effect.flatMap(([mcpSession, mcpServerNames, backgroundCompaction]) =>
+                Effect.flatMap(([mcpSession, mcpServerNames, backgroundCompaction, shell]) =>
                   resumeNativeThread(threadId, mcpServerNames, {
                     excludeTurns: true,
                     ...codexThreadRuntimeParams({
+                      profileShell: shell,
                       backgroundCompaction,
                       lateBackgroundCompaction: supportsCompactionThreshold,
                       threadId: providerThread.appThreadId,
@@ -9702,12 +9713,14 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   readMcpServerNames(threadInput.runtimePolicy.cwd),
                   adapterOptions.models ?? Effect.succeed([]),
                   backgroundCompactionEnabled,
+                  profileShell(threadInput.threadId),
                 ]),
               ),
-              Effect.flatMap(([mcpSession, mcpServerNames, models, backgroundCompaction]) =>
+              Effect.flatMap(([mcpSession, mcpServerNames, models, backgroundCompaction, shell]) =>
                 client
                   .request("thread/start", {
                     ...codexThreadRuntimeParams({
+                      profileShell: shell,
                       backgroundCompaction,
                       lateBackgroundCompaction: supportsCompactionThreshold,
                       threadId: threadInput.threadId,
@@ -9771,6 +9784,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               const resume = resumeNativeThread(nativeThreadId, mcpServerNames, {
                 excludeTurns: true,
                 ...codexThreadRuntimeParams({
+                  profileShell: yield* profileShell(appThreadId),
                   backgroundCompaction: asyncCompaction,
                   lateBackgroundCompaction: supportsCompactionThreshold,
                   threadId: appThreadId,
@@ -11107,6 +11121,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 yield* resumeNativeThread(threadId, mcpServerNames, {
                   excludeTurns: true,
                   ...codexThreadRuntimeParams({
+                    profileShell: yield* profileShell(threadInput.providerThread.appThreadId),
                     backgroundCompaction: asyncCompaction,
                     lateBackgroundCompaction: supportsCompactionThreshold,
                     threadId: threadInput.providerThread.appThreadId,
@@ -11164,6 +11179,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 excludeTurns: true,
                 ...(boundary.lastTurnId === undefined ? {} : { lastTurnId: boundary.lastTurnId }),
                 ...codexThreadRuntimeParams({
+                  profileShell: yield* profileShell(threadInput.targetThreadId),
                   backgroundCompaction: forkBackgroundCompaction,
                   lateBackgroundCompaction: supportsCompactionThreshold,
                   threadId: threadInput.targetThreadId,

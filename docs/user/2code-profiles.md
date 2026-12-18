@@ -16,6 +16,16 @@ Open **Profiles** on web or desktop and unlock your profile. Choose **Connect Gi
 
 Choose a token that grants only the repository access you need. The host verifies the login, but GitHub checks repository permissions when you perform each operation. While profiles are enabled, connect GitHub before using 2code's GitHub panel or fetching, cloning or pushing GitHub repositories. Original chats and unattended operations without a profile cannot use the host's GitHub login.
 
+## Use your profile in the terminal
+
+On a Mac or Linux host, unlock your profile and open a **new terminal** in one of your chats. Existing shells keep the environment they started with. The working directory is still the project. Run `echo "$HOME"` to see your personal directory on that host. Your shell settings, history and tools that save logins under your home or XDG directories follow this profile across devices. **Original chats** use one shared directory, so avoid signing in there with a personal account.
+
+- **GitHub** uses the profile connection above for GitHub.com and the host's GitHub CLI. Check it with `gh api user --jq .login`. To switch or disconnect, use **Profiles**. The next command picks up the change. Common GitHub SSH remote URLs use HTTPS for the operation without editing the checkout.
+- **Git commits** in the terminal default to the linked login and a GitHub no-reply address. To customize your author, set `git config --global user.name` and `git config --global user.email` with your own values. Check the effective author with `git var GIT_AUTHOR_IDENT`. Repository-local settings apply to everyone using that checkout.
+- **Other CLI tools** may need a one-time login in your new terminal. Install personal shell settings in your profile's dotfiles. If the host has `/usr/bin/ssh`, the bundled launcher reads your profile's SSH config and looks for keys under `$HOME/.ssh`. Use absolute paths in SSH config because OpenSSH can expand `~` using the system account.
+
 ## What stays shared
 
-Projects, local checkouts, provider accounts and their quotas are shared. A profile does not change the operating system user, commit authorship or credentials used by commands an agent or a person runs in a shell. Use these profiles with people you trust to access the host. Existing guest links keep their normal expiry.
+Claude, Codex and Antigravity accounts and quotas remain in the host's **Accounts** switcher. Open a new terminal after changing provider accounts. For chat commands, these three integrations also supply profile-specific Git, GitHub, XDG, AWS, npm, Google Cloud, Docker and Kubernetes configuration paths. Provider runtimes keep their own authentication. An external tool, MCP server or integration can use separate settings.
+
+Profiles organize work for a trusted team. They share the operating system user, local checkouts, project files and system keychain. Tools using absolute paths, an OS login, shared daemons or repository credentials can still use shared data. Someone with shell access can read other files owned by that system user. Use separate system users if you need access isolation. Windows hosts keep their existing terminal environment. Existing guest links keep their normal expiry.

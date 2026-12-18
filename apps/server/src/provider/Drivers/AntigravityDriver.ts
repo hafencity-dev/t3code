@@ -1,3 +1,4 @@
+import * as ProfileWorkspace from "../../fork/localProfiles/ProfileWorkspace.ts"; // fork: command environment
 import * as DateTime from "effect/DateTime";
 import {
   antigravityAccountContinuationKey,
@@ -785,6 +786,7 @@ export const AntigravityDriver: ProviderDriver<
       | { readonly identity: ExternalExecutableIdentity; readonly version: string }
       | undefined;
 
+    const profileEnvironment = yield* ProfileWorkspace.agentEnvironment;
     const makeRuntime = Effect.fn("AntigravityDriver.makeRuntime")(function* (
       input: AntigravityAdapterRuntimeInput,
       targetProfile = profileDirectory,
@@ -800,7 +802,20 @@ export const AntigravityDriver: ProviderDriver<
         runtimeInput.cwd,
         threadEnvironment === undefined
           ? processEnvironment
-          : { ...processEnvironment, ...threadEnvironment },
+          : yield* profileEnvironment(threadEnvironment.T3CODE_THREAD_ID, {
+              ...processEnvironment,
+              ...threadEnvironment,
+            }).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ProviderSetupError({
+                    instanceId,
+                    operation: "start",
+                    detail: "Could not prepare the profile workspace.",
+                    cause,
+                  }),
+              ),
+            ),
         profileMcpLogFile,
         targetProfile,
       );

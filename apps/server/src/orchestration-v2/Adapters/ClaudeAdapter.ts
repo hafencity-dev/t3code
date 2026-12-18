@@ -1,3 +1,4 @@
+import * as ProfileWorkspace from "../../fork/localProfiles/ProfileWorkspace.ts"; // fork: command environment
 import * as Layer from "effect/Layer";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import {
@@ -1645,6 +1646,7 @@ export const makeClaudeQueryRunner = (
     const runFork = Effect.runForkWith(yield* Effect.context<never>());
     // On Linux the server's spawner is the process launcher, so the CLI never forks the server.
     const launchChild = platform === "linux" ? LaunchedChild.makeLaunch(spawner) : undefined;
+    const profileEnvironment = yield* ProfileWorkspace.agentEnvironment;
     const hostEnvironment = yield* HostProcess.Environment;
     const portDiscovery = yield* PortScanner.PortDiscovery;
     const processRunner = yield* ProcessRunner.make();
@@ -1811,7 +1813,9 @@ export const makeClaudeQueryRunner = (
         ...sdkOptions,
         ...(resumeSessionAt === undefined ? {} : { resumeSessionAt }),
         env: {
-          ...(sdkOptions.env ?? hostEnvironment),
+          ...(yield* profileEnvironment(input.threadId, sdkOptions.env ?? hostEnvironment).pipe(
+            Effect.mapError((cause) => queryRunnerError(cause, "profile environment")),
+          )),
           // The CLI would re-run a failed request by itself, then run the resume prompt as a second turn.
           ...(input.resume && !endsOnFailedRequest
             ? {

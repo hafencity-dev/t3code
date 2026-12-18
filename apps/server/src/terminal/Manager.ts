@@ -79,6 +79,7 @@ import * as SynchronizedRef from "effect/SynchronizedRef";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as ServerConfig from "../config.ts";
+import { makeProfileShell } from "../fork/localProfiles/ProfileShell.ts";
 import { writeTerminalBrowserCommand } from "./browserCommand.ts";
 import {
   mergeProviderInstanceEnvironment,
@@ -2032,6 +2033,7 @@ function normalizedRuntimeEnv(
 }
 
 interface TerminalManagerOptions {
+  readonly profileShell?: Effect.Success<typeof makeProfileShell>;
   logsDir: string;
   historyLineLimit?: number;
   historyByteLimit?: number;
@@ -2173,6 +2175,7 @@ export const make = Effect.fn("TerminalManager.make")(function* (
     ),
   );
   return yield* makeWithOptions({
+    profileShell: yield* makeProfileShell, // fork: use the chat owner for every PTY launch
     logsDir: terminalLogsDir,
     ptyAdapter,
     processTable: nativeTelemetry.processTable.pipe(
@@ -3573,7 +3576,10 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
                 }
               }
             }
-            const spawnResult = yield* trySpawn(shellCandidates, terminalEnv, session);
+            const spawnEnv = options.profileShell
+              ? yield* options.profileShell(session.threadId, terminalEnv, session.runtimeEnv)
+              : terminalEnv;
+            const spawnResult = yield* trySpawn(shellCandidates, spawnEnv, session);
             ptyProcess = spawnResult.process;
             startedShell = spawnResult.shellLabel;
 

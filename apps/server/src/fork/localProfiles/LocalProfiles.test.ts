@@ -13,6 +13,8 @@ import { FetchHttpClient } from "effect/http";
 import * as TestClock from "effect/testing/TestClock";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../../config.ts";
+import { shellEnvironment } from "./ProfileShell.ts";
+import * as ProfileWorkspace from "./ProfileWorkspace.ts";
 import { makeLocalProfiles } from "./LocalProfiles.ts";
 
 const password = Redacted.make("profile-test-1");
@@ -38,6 +40,76 @@ const fixture = Effect.gen(function* () {
 });
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("local profiles", (it) => {
+  it.effect(
+    "keeps a chat's command environment across terminals and partitions developer logins",
+    () =>
+      Effect.gen(function* () {
+        const { a, b, profiles, fs, path, file } = yield* fixture;
+        const alice = (yield* a[methods.localProfilesCreate]({ name: "Alice", password }))
+          .activeId!;
+        const bob = (yield* b[methods.localProfilesCreate]({ name: "Bob", password })).activeId!;
+        const host = path.dirname(file);
+        const workspace = (id: string) => profiles.workspace(id, null, host);
+        const first = yield* workspace(alice);
+        const second = yield* workspace(bob);
+        expect(first.home).not.toBe(second.home);
+        expect((yield* workspace("legacy")).home).not.toBe(first.home);
+        yield* workspace("../other").pipe(Effect.flip);
+        const marker = path.join(first.home, ".config", "personal");
+        yield* fs.writeFileString(marker, "saved");
+        expect(
+          yield* fs.readFileString(
+            path.join((yield* workspace(alice)).home, ".config", "personal"),
+          ),
+        ).toBe("saved");
+        expect(yield* fs.exists(path.join(second.home, ".config", "personal"))).toBe(false);
+        const base = {
+          PATH: "/usr/bin:/bin",
+          HOME: host,
+          GIT_AUTHOR_EMAIL: "shared",
+          GH_TOKEN: "host-only",
+          SSH_AUTH_SOCK: "host-only",
+          AWS_PROFILE: "host-only",
+          SOME_OTHER_LOGIN: "host-only",
+          T3CODE_THREAD_ID: "alice-chat",
+          DEMO_TARGET: "dev",
+        };
+        const terminal = shellEnvironment(
+          first,
+          base,
+          { DEMO_TARGET: "dev", GH_TOKEN: "host-only" },
+          { CODEX_HOME: "shared-codex" },
+        );
+        expect(terminal.HOME).toBe(first.home);
+        expect(terminal.CODEX_HOME).toBe("shared-codex");
+        expect(terminal.DEMO_TARGET).toBe("dev");
+        expect(terminal.T3CODE_THREAD_ID).toBe("alice-chat");
+        expect(terminal.GIT_AUTHOR_EMAIL).toBeUndefined();
+        expect(JSON.stringify(terminal)).not.toContain("host-only");
+        const commands = yield* ProfileWorkspace.agentEnvironment.pipe(
+          Effect.provideService(ProfileWorkspace.Workspace, (id) =>
+            workspace(id === "alice-chat" ? alice : bob),
+          ),
+        );
+        const shellConfig = yield* ProfileWorkspace.codexShellConfig.pipe(
+          Effect.provideService(ProfileWorkspace.Workspace, (id) =>
+            workspace(id === "alice-chat" ? alice : bob),
+          ),
+        );
+        const agent = yield* commands("alice-chat", {
+          ...base,
+          CLAUDE_CONFIG_DIR: "shared-claude",
+        });
+        expect(agent.CLAUDE_CONFIG_DIR).toBe("shared-claude");
+        expect(agent.GH_TOKEN).toBeUndefined();
+        expect(agent.GIT_CONFIG_SYSTEM).toBe(terminal.GIT_CONFIG_SYSTEM);
+        expect((yield* commands("bob-chat", base)).GIT_CONFIG_SYSTEM).toBe(second.defaults);
+        const config = yield* shellConfig("alice-chat", base);
+        expect(config["shell_environment_policy.set.HOME"]).toBe(first.home);
+        expect(JSON.stringify(config)).not.toContain("host-only");
+        expect(base.HOME).toBe(host);
+      }),
+  );
   it.effect(
     "a lock cancels an outstanding GitHub assignment and cannot be undone by its response",
     () =>
@@ -200,8 +272,18 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("local profiles",
           );
         yield* assign(Redacted.make("wrong")).pipe(Effect.flip);
         expect(calls).toEqual([]);
+        const workspace = yield* profiles.workspace(id, "/usr/bin/gh", file);
+        expect(yield* fs.readFileString(workspace.binding)).toBe("");
         const mapped = yield* assign(password);
-        expect(calls).toEqual(["https://api.github.com/user"]);
+        const binding = yield* fs.readFileString(workspace.binding);
+        expect(binding).not.toContain(Redacted.value(token));
+        expect(yield* fs.readFileString(binding.trim())).toBe(Redacted.value(token));
+        expect(yield* fs.readFileString(workspace.defaults)).toContain("octocat");
+        yield* assign(password, Redacted.make(""));
+        expect(yield* fs.readFileString(workspace.binding)).toBe("");
+        expect(yield* fs.exists(binding.trim())).toBe(false);
+        yield* assign(password);
+        expect(calls).toEqual(["https://api.github.com/user", "https://api.github.com/user"]);
         expect(mapped.profiles).toEqual([{ name: "Alice", id, githubLogin: "octocat" }]);
         expect(yield* fs.readFileString(file)).not.toContain(Redacted.value(token));
         expect(profiles.githubLogin(id)).toBe("octocat");
