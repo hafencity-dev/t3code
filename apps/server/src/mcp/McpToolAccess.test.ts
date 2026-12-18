@@ -27,6 +27,7 @@ import * as Stream from "effect/Stream";
 import { McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
 
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
+import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
@@ -52,7 +53,7 @@ const archivedThreadId = ThreadId.make("thread:archived-background");
 const unknownOwnerThreadId = ThreadId.make("thread:unknown-background-owner");
 
 const seedThread = (
-  projections: ProjectionStore.ProjectionStoreV2["Service"],
+  sink: EventSink.EventSinkV2["Service"],
   threadId: ThreadId,
   options: {
     readonly runtimeMode?: RuntimeMode;
@@ -60,18 +61,22 @@ const seedThread = (
     readonly archivedAt?: DateTime.Utc | null;
   } = {},
 ) =>
-  projections.apply({
-    id: EventId.make(`thread:${threadId}`),
-    type: "thread.created",
-    threadId,
-    occurredAt: EPOCH,
-    payload: {
-      ...McpToolAccessTestkit.idleThreadProjection({
-        ...McpToolAccessTestkit.liveThreadShell(threadId, options),
-        projectId,
-      }).thread,
-      archivedAt: options.archivedAt ?? null,
-    },
+  sink.write({
+    events: [
+      {
+        id: EventId.make(`thread:${threadId}`),
+        type: "thread.created",
+        threadId,
+        occurredAt: EPOCH,
+        payload: {
+          ...McpToolAccessTestkit.idleThreadProjection({
+            ...McpToolAccessTestkit.liveThreadShell(threadId, options),
+            projectId,
+          }).thread,
+          archivedAt: options.archivedAt ?? null,
+        },
+      },
+    ],
   });
 
 const seedRun = (
@@ -192,31 +197,33 @@ const makeSeededThreadsLayer = () => {
   const seed = Layer.effectDiscard(
     Effect.gen(function* () {
       const projections = yield* ProjectionStore.ProjectionStoreV2;
+      // fork: thread creation must record profile ownership before MCP reads the projections.
+      const sink = yield* EventSink.EventSinkV2;
 
-      yield* seedThread(projections, supervisedThreadId, { runtimeMode: "approval-required" });
+      yield* seedThread(sink, supervisedThreadId, { runtimeMode: "approval-required" });
       yield* seedRun(projections, supervisedThreadId, "running");
 
-      yield* seedThread(projections, planThreadId, {
+      yield* seedThread(sink, planThreadId, {
         runtimeMode: "approval-required",
         interactionMode: "plan",
       });
       yield* seedRun(projections, planThreadId, "running");
 
-      yield* seedThread(projections, fullAccessThreadId);
+      yield* seedThread(sink, fullAccessThreadId);
       yield* seedRun(projections, fullAccessThreadId, "running");
 
-      yield* seedThread(projections, endedThreadId);
+      yield* seedThread(sink, endedThreadId);
 
-      yield* seedThread(projections, backgroundThreadId);
+      yield* seedThread(sink, backgroundThreadId);
       yield* seedBackgroundProviderSubagent(projections, backgroundThreadId, codexInstanceId);
 
-      yield* seedThread(projections, oldProviderThreadId);
+      yield* seedThread(sink, oldProviderThreadId);
       yield* seedBackgroundProviderSubagent(projections, oldProviderThreadId, claudeInstanceId);
 
-      yield* seedThread(projections, archivedThreadId, { archivedAt: EPOCH });
+      yield* seedThread(sink, archivedThreadId, { archivedAt: EPOCH });
       yield* seedBackgroundProviderSubagent(projections, archivedThreadId, codexInstanceId);
 
-      yield* seedThread(projections, unknownOwnerThreadId);
+      yield* seedThread(sink, unknownOwnerThreadId);
       yield* seedUnknownOwnerSubagent(projections, unknownOwnerThreadId);
     }),
   );
