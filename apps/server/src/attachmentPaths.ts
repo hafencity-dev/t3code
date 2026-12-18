@@ -23,11 +23,21 @@ function textSidecars(path: string): [string, ...string[]] {
   // Keep sidecars under <attachment id>.<extension>.txt for the pending-upload sweep.
   const base = path.slice(0, -extension.length) + extension;
   const v2 = `${base}-v2.txt`;
-  if (extension === ".epub")
-    return [`${base}-v6.txt`, `${base}-v5.txt`, `${base}-v4.txt`, `${base}-v3.txt`, v2, legacy];
-  if (extension === ".odt") return [`${base}-v4.txt`, `${base}-v3.txt`, v2, legacy];
-  if (extension === ".ipynb" || extension === ".xlsx") return [`${base}-v3.txt`, v2, legacy];
-  if (extension === ".rtf" || extension === ".docx" || extension === ".pptx") {
+  if (extension === ".odt")
+    return [`${base}-v5.txt`, `${base}-v4.txt`, `${base}-v3.txt`, v2, legacy];
+  if (
+    extension === ".odp" ||
+    extension === ".ods" ||
+    extension === ".ipynb" ||
+    extension === ".xlsx"
+  )
+    return [`${base}-v3.txt`, v2, legacy];
+  if (
+    extension === ".epub" ||
+    extension === ".rtf" ||
+    extension === ".docx" ||
+    extension === ".pptx"
+  ) {
     const v7: [string, ...string[]] = [
       `${base}-v7.txt`,
       `${base}-v6.txt`,
@@ -37,7 +47,19 @@ function textSidecars(path: string): [string, ...string[]] {
       v2,
       legacy,
     ];
-    return extension === ".rtf" ? v7 : [`${base}-v9.txt`, `${base}-v8.txt`, ...v7];
+    if (extension === ".rtf") return v7;
+    const v10: [string, ...string[]] = [
+      `${base}-v10.txt`,
+      `${base}-v9.txt`,
+      `${base}-v8.txt`,
+      ...v7,
+    ];
+    const v12: [string, ...string[]] = [`${base}-v12.txt`, `${base}-v11.txt`, ...v10];
+    if (extension === ".epub") return v12;
+    const v13: [string, ...string[]] = [`${base}-v13.txt`, ...v12];
+    const v14: [string, ...string[]] = [`${base}-v14.txt`, ...v13];
+    const v15: [string, ...string[]] = [`${base}-v15.txt`, ...v14];
+    return extension === ".docx" ? [`${base}-v16.txt`, ...v15] : v15;
   }
   return [v2, legacy];
 }

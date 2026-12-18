@@ -205,7 +205,6 @@ const makeHarness = Effect.fn("makeAntigravityDriverHarness")(function* (
                   : ['printf fixture > "$token"']),
               "exit 0;; esac",
             ]),
-        'if [ "$3" = "usage" ] && [ -z "$AGY_CLI_FORCE_FILE_TOKEN_STORAGE" ]; then echo "server_oauth.go:123] applyAuthResult: email=native@example.test, authMethod=oauth-personal" > "$2"; fi',
         usageStdout === undefined
           ? `if [ "$3" = "usage" ]; then echo 'Error: unexpected argument "usage".' >&2; exit 1; fi`
           : `if [ "$3" = "usage" ]; then printf '%s\\n' ${shellQuote(usageStdout)}; exit 0; fi`,
@@ -570,10 +569,34 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
             elicitation: { form: {} },
           },
         ]);
+      }),
+  );
 
+  it.effect.skipIf(windowsHost)(
+    "references linked global skills without widening permissions in any runtime mode",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const userHome = yield* fs.makeTempDirectoryScoped();
+        const skillSource = path.join(userHome, "dotfiles", "skills", "review");
+        const configSkills = path.join(userHome, ".gemini", "config", "skills");
+        yield* fs.makeDirectory(skillSource, { recursive: true });
+        yield* fs.writeFileString(path.join(skillSource, "SKILL.md"), "---\nname: review\n---\n");
+        yield* fs.makeDirectory(configSkills, { recursive: true });
+        yield* fs.symlink(skillSource, path.join(configSkills, "review"));
+        const h = yield* makeHarness({ environment: [{ name: "HOME", value: userHome }] });
+        const workspace = yield* fs.makeTempDirectoryScoped();
+        const modelSelection = { instanceId: h.instance.instanceId, model: "gemini-test-low" };
+        const decodeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
         // The agy CLI rejects `yolo` and `auto_edit`; it stays in `default` and T3 answers its requests.
         h.controls.selected = yield* h.makeExecutable("runtime cli", { initialMode: "auto_edit" });
-        for (const runtimeMode of ["full-access", "auto-accept-edits"] as const) {
+        for (const runtimeMode of [
+          "full-access",
+          "auto-accept-edits",
+          "auto",
+          "approval-required",
+        ] as const) {
           const requestsBefore = (yield* h.readRequests).length;
           const cliThreadId = ThreadId.make(`thread-antigravity-cli-${runtimeMode}`);
           const cliPolicy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
@@ -592,6 +615,21 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
             modelSelection,
             runtimePolicy: cliPolicy,
           });
+          // agy denies skill reads through profile config links that point outside --gemini-dir.
+          expect(
+            yield* decodeJson(
+              yield* fs.readFileString(path.join(h.profileDirectory, "config", "skills.json")),
+            ),
+          ).toEqual({
+            entries: [{ path: configSkills }],
+          });
+          expect(
+            yield* decodeJson(
+              yield* fs.readFileString(
+                path.join(h.profileDirectory, "antigravity-acp", "settings.json"),
+              ),
+            ),
+          ).not.toHaveProperty("permissions");
           expect(h.launches.at(-1)?.args).toEqual([
             "acp",
             "--gemini-dir",
@@ -1451,14 +1489,12 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       expect(usageLaunches()[0]?.environment.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
       expect((yield* usageLimitsMatching(h)).usageLimits?.unavailable?.reason).toBe("unsupported");
       expect(usageLaunches()).toHaveLength(1);
-      // The original account can still be signed in through the device while a saved account is active.
+      // A missing original login must not report a terminal account while a saved account is active.
       yield* h.fs.remove(
         path.join(h.profileDirectory, "antigravity-acp", "antigravity-oauth-token"),
       );
-      const nativeUsage = yield* profiles.usage(h.profileDirectory);
-      expect(nativeUsage.windows[0]?.id).toBe("gemini-weekly");
-      expect(nativeUsage).not.toHaveProperty("cliEmail");
-      expect(usageLaunches().at(-1)?.environment.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBeUndefined();
+      expect((yield* profiles.usage(h.profileDirectory)).unavailable?.reason).toBe("unsupported");
+      expect(usageLaunches()).toHaveLength(1);
       expect(yield* Effect.isFailure(profiles.usage(config.stateDir))).toBe(true);
       expect(yield* Effect.isFailure(profiles.auth(config.stateDir))).toBe(true);
       yield* h.refresh();
@@ -1521,7 +1557,7 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
   );
 
   it.effect.skipIf(windowsHost)(
-    "uses the native Google login only for the original instance's quota",
+    "keeps default and custom Google quota checks separate from terminal sign-ins",
     () =>
       Effect.gen(function* () {
         for (const useDefaultInstance of [false, true]) {
@@ -1545,13 +1581,9 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
             }),
           });
           const { auth, usageLimits } = yield* usageLimitsMatching(h);
-          expect(auth.email).toBe(useDefaultInstance ? "native@example.test" : undefined);
-          expect(usageLimits?.windows.map((window) => window.id)).toEqual(
-            useDefaultInstance ? ["gemini-weekly"] : [],
-          );
-          expect(h.launches.filter((launch) => launch.args.includes("usage"))).toHaveLength(
-            useDefaultInstance ? 1 : 0,
-          );
+          expect(auth.email).toBeUndefined();
+          expect(usageLimits?.unavailable?.reason).toBe("unsupported");
+          expect(h.launches.filter((launch) => launch.args.includes("usage"))).toHaveLength(0);
           yield* h.assertClosed;
         }
       }),

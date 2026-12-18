@@ -460,9 +460,6 @@ export const AntigravityDriver: ProviderDriver<
       });
     }
     const profileDirectory = managedHome || directories.profile;
-    // Only the original built-in profile represents the device's ambient Google sign-in.
-    const nativeGoogleHome = (target: string) =>
-      instanceId === defaultInstanceIdForDriver(DRIVER) && target === directories.profile;
     const googleTokenPath = (target: string) => {
       const profile = path.join(target, "antigravity-acp");
       return antigravityTokenFile(fileSystem, path, profile, processEnvironment).pipe(
@@ -659,7 +656,6 @@ export const AntigravityDriver: ProviderDriver<
       baseEnv: NodeJS.ProcessEnv,
       profileMcpLogFile?: string,
       targetProfile = profileDirectory,
-      privateLogin = false,
     ): Effect.fn.Return<
       {
         readonly executable: AntigravityInstallation.AntigravityExecutable;
@@ -724,22 +720,6 @@ export const AntigravityDriver: ProviderDriver<
                 Effect.as(profileMcpLogFile),
                 Effect.orElseSucceed(() => undefined),
               );
-      const forceFileTokenStorage =
-        auth.authMethod === "oauth-personal" &&
-        (privateLogin ||
-          targetProfile !== directories.profile ||
-          (yield* googleTokenPath(targetProfile).pipe(
-            Effect.flatMap((file) => fileSystem.exists(file)),
-            Effect.mapError(
-              (cause) =>
-                new ProviderSetupError({
-                  instanceId,
-                  operation: "configure",
-                  detail: "Could not check the Antigravity sign-in store.",
-                  cause,
-                }),
-            ),
-          )));
       return {
         executable,
         profileMcpNames,
@@ -750,7 +730,6 @@ export const AntigravityDriver: ProviderDriver<
           baseEnv,
           auth,
           logFile,
-          forceFileTokenStorage,
         }),
       };
     });
@@ -944,14 +923,7 @@ export const AntigravityDriver: ProviderDriver<
               }),
           ),
         );
-      const privateLogin = !nativeGoogleHome(targetProfile);
-      const { spawn } = yield* prepareSpawn(
-        cwd,
-        processEnvironment,
-        undefined,
-        targetProfile,
-        privateLogin,
-      );
+      const { spawn } = yield* prepareSpawn(cwd, processEnvironment, undefined, targetProfile);
       const failed = (detail: string, cause?: unknown) =>
         new ProviderSetupError({ instanceId, operation: "start", detail, cause });
       // Without a display it prints the link only, instead of opening a browser on this machine.
@@ -1006,21 +978,19 @@ export const AntigravityDriver: ProviderDriver<
               "Antigravity could not finish Google sign-in. Start sign-in again.",
             );
           }
-          if (privateLogin) {
-            // Complete sign-in only after the CLI has saved a credential for this profile.
-            const file = yield* profileToken(targetProfile);
-            if (!file)
-              return yield* failed(
-                "Antigravity did not save a private sign-in. Update the CLI and sign in again.",
-              );
-            yield* fileSystem
-              .chmod(file, 0o600)
-              .pipe(
-                Effect.mapError(() =>
-                  failed("Could not secure the Antigravity account's private credential file."),
-                ),
-              );
-          }
+          // Complete sign-in only after the CLI has saved a credential for this profile.
+          const file = yield* profileToken(targetProfile);
+          if (!file)
+            return yield* failed(
+              "Antigravity did not save a private sign-in. Update the CLI and sign in again.",
+            );
+          yield* fileSystem
+            .chmod(file, 0o600)
+            .pipe(
+              Effect.mapError(() =>
+                failed("Could not secure the Antigravity account's private credential file."),
+              ),
+            );
         }),
       };
     });
@@ -1192,7 +1162,6 @@ export const AntigravityDriver: ProviderDriver<
 
     const usage = yield* makeAntigravityUsageProbe({
       profileDirectory,
-      allowUserHomeFallback: nativeGoogleHome(profileDirectory),
       authMethod: auth.authMethod,
       environment: processEnvironment,
       executable: installation.acquire(settings.binaryPath, processEnvironment),
@@ -1497,7 +1466,6 @@ export const AntigravityDriver: ProviderDriver<
                   };
                 const probe = yield* makeAntigravityUsageProbe({
                   profileDirectory: target,
-                  allowUserHomeFallback: nativeGoogleHome(target),
                   authMethod: auth.authMethod,
                   environment: processEnvironment,
                   executable: installation.acquire(settings.binaryPath, processEnvironment),
