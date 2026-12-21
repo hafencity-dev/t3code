@@ -105,9 +105,14 @@ const initialize = Effect.fn("ThreadOwnership.initialize")(function* (sql: SqlCl
       if ((agent !== undefined && agent !== owner) || (owners.has(id) && ownerOf(id) !== owner)) {
         return yield* new ProfileOwnershipError();
       }
-      yield* sql`
+      // Re-importing a deleted transcript emits thread.created again for the same owner.
+      const claimed = yield* sql`
         INSERT INTO fork_profile_thread_owners (thread_id, profile_id) VALUES (${id}, ${owner})
+        ON CONFLICT(thread_id) DO UPDATE SET profile_id = excluded.profile_id
+        WHERE profile_id = excluded.profile_id
+        RETURNING thread_id
       `;
+      if (claimed.length === 0) return yield* new ProfileOwnershipError();
       pending.set(stored, owner);
     }
   });
