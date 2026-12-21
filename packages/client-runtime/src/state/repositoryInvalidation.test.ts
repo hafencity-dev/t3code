@@ -232,6 +232,7 @@ const makeClient = Effect.fn("makeClient")(function* (options: {
     saveShell: () => Effect.void,
     loadThread: () => Effect.succeedNone,
     saveThread: () => Effect.void,
+    saveThreadIfNewer: () => Effect.succeed(false),
     removeThread: () => Effect.void,
     loadServerConfig: () => Effect.succeedNone,
     saveServerConfig: () => Effect.void,

@@ -42,6 +42,7 @@ import { isShellLessPage } from "../components/sidebar/mainAppLocation";
 import { ProjectCloneToastCoordinator } from "../components/ProjectCloneToastCoordinator";
 import { LocalProfileGuard } from "../components/localProfiles/LocalProfileGuard"; // fork: local profiles
 import { ProviderAccountsAutoSwitchHost } from "../components/accountSwitcher/AutoSwitchSubscription"; // fork: provider accounts
+import { DesktopHostRequestNotice } from "../components/cloud/HostRequests";
 import { ConnectDeviceApprovalCoordinator } from "../components/ConnectDeviceApprovalCoordinator";
 import { ChatGptWelcomeCoordinator } from "../components/settings/ChatGptWelcomeCoordinator";
 import { ThemeEditorHost } from "../components/settings/ThemeEditorHost";
@@ -223,6 +224,7 @@ function RootRouteBranch() {
       <ProjectCloneToastCoordinator />
       <ProviderAccountsAutoSwitchHost /> {/* fork: provider accounts */}
       <ConnectDeviceApprovalCoordinator />
+      {isElectron ? <DesktopHostRequestNotice /> : null}
       <AddProjectToMachineDialogHost />
       <UseInAnotherAppDialogHost />
       {import.meta.env.DEV && primaryEnvironmentAuthenticated ? <DevReplayHost /> : null}
