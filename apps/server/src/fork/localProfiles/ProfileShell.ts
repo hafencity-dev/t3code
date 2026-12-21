@@ -7,7 +7,10 @@ import { ServerConfig } from "../../config.ts";
 import { resolveProviderAccountConfig } from "../../provider/accounts/ProviderAccountSwitch.ts";
 import { resolveAntigravityInstanceDirectories } from "../../provider/antigravityAuthSupport.ts";
 import { resolveClaudeHomePath } from "../../provider/Drivers/ClaudeHome.ts";
-import { resolveCodexHomeLayout } from "../../provider/Drivers/CodexHomeLayout.ts";
+import {
+  resolveCodexHomeLayout,
+  withCodexSqliteHome,
+} from "../../provider/Drivers/CodexHomeLayout.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import { Workspace, commandPaths } from "./ProfileWorkspace.ts";
 import type { profileHome } from "./ProfileHome.ts";
@@ -92,15 +95,23 @@ export const makeProfileShell = Effect.gen(function* () {
     const codex = yield* resolveProviderAccountConfig(current, "codex");
     const claude = yield* resolveProviderAccountConfig(current, "claudeAgent");
     const agy = yield* resolveProviderAccountConfig(current, "antigravity");
-    const layout = yield* resolveCodexHomeLayout(codex).pipe(
-      Effect.provideService(Path.Path, path),
-    );
+    const inheritedHome = host.CODEX_HOME?.trim() || undefined;
+    const layout = yield* resolveCodexHomeLayout(
+      !codex.homePath.trim() && codex.shadowHomePath.trim() && inheritedHome
+        ? { ...codex, homePath: inheritedHome }
+        : codex,
+    ).pipe(Effect.provideService(Path.Path, path));
+    // Provider-specific terminals already resolved their own layout in TerminalManager.
+    const sqliteHome = explicit?.CODEX_HOME
+      ? original.CODEX_SQLITE_HOME
+      : withCodexSqliteHome(layout, original).CODEX_SQLITE_HOME;
     const claudeDir =
       claude.homePath.trim() || host.CLAUDE_CONFIG_DIR
         ? yield* resolveClaudeHomePath(claude, host).pipe(Effect.provideService(Path.Path, path))
         : undefined;
     return shellEnvironment(paths, original, explicit, {
-      CODEX_HOME: layout.effectiveHomePath ?? host.CODEX_HOME ?? layout.sharedHomePath,
+      CODEX_HOME: layout.effectiveHomePath ?? inheritedHome ?? layout.sharedHomePath,
+      ...(sqliteHome ? { CODEX_SQLITE_HOME: sqliteHome } : {}),
       ...(claudeDir ? { CLAUDE_CONFIG_DIR: claudeDir } : {}),
       GEMINI_HOME: agy.accountHomePath?.trim() || (yield* directories).profile,
       AGY_ACP_FORCE_FILE_STORAGE: "1",
