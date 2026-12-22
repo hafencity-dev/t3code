@@ -284,10 +284,10 @@ const sharedQueryStore = createEnvironmentQueryStore({
 export const queryStoreLayer = Layer.succeed(EnvironmentQueryStore, sharedQueryStore.store);
 
 export const imageStore = createImageStore({
-  readFile: (path) => t3Platform().readCacheFileBytes(path),
-  writeFile: (path, bytes) => t3Platform().writeCacheFileBytes(path, bytes),
-  removeFiles: (path) => t3Platform().removeCacheFiles(path),
-  filesSize: (path) => t3Platform().cacheFilesSize(path),
+  readFile: (path) => t3Platform().readCacheFileBytes(localProfiles.key(path)),
+  writeFile: (path, bytes) => t3Platform().writeCacheFileBytes(localProfiles.key(path), bytes),
+  removeFiles: (path) => t3Platform().removeCacheFiles(localProfiles.key(path)),
+  filesSize: (path) => t3Platform().cacheFilesSize(localProfiles.key(path)),
   fileName: (key) =>
     Hex.encode(
       new Uint8Array(t3Platform().digest("SHA-256", toArrayBuffer(new TextEncoder().encode(key)))),
