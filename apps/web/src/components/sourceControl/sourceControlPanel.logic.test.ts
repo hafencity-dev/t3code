@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { ServerProvider, ServerSettings } from "@t3tools/contracts";
-import {
-  DEFAULT_SERVER_SETTINGS,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-} from "@t3tools/contracts";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { type ServerSettings, DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 import { HISTORY_COMMIT_ROW_HEIGHT, historyCommitRowHeight } from "~/lib/sourceControl/historyRows";
 import { LANE_COLOR_COUNT, LANE_COLOR_INDEX_NONE } from "~/lib/sourceControl/laneGraph";

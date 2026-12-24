@@ -1,7 +1,9 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { AuthSessionId, ORCHESTRATION_V2_WS_METHODS, WS_METHODS } from "@t3tools/contracts";
+import { AuthSessionId } from "@t3tools/contracts/baseSchemas";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

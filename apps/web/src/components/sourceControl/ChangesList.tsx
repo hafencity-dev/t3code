@@ -21,7 +21,7 @@ import {
   type ChangesStatusFilter,
   type ChangesViewMode,
 } from "~/lib/sourceControl/changesRows";
-import type { WorkingCopyFile } from "@t3tools/contracts";
+import type { WorkingCopyFile } from "@t3tools/contracts/workingCopy";
 import { Button } from "~/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";

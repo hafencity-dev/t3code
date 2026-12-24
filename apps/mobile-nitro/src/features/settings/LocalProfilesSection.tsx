@@ -1,9 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { createLocalProfilesEnvironmentAtoms } from "@t3tools/client-runtime/state/local-profiles";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { AuthOrchestrationReadScope, type EnvironmentId } from "@t3tools/contracts";
+import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Redacted from "effect/Redacted";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { View } from "nitro-ui-renderer";

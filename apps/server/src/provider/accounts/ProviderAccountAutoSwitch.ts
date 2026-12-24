@@ -8,9 +8,14 @@ import type {
   ProviderAccountError,
   ProviderAccountGroup,
   ProviderAccountId,
-  ServerProvider,
-} from "@t3tools/contracts";
-import { Clock, DateTime, Effect, Fiber, Queue, Stream } from "effect";
+} from "@t3tools/contracts/providerAccounts";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
 
 import type { ProviderAccountAutoSwitch as PersistedConfig } from "./ProviderAccountRegistry.ts";
 import {

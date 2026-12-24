@@ -8,10 +8,16 @@ import {
   type ProviderAccountAutoSwitchEvent,
   type ProviderAccountAutoSwitchLastSwitch,
   type ProviderAccountDriver,
-  ServerProvider,
-} from "@t3tools/contracts";
-import { Clock, Deferred, Effect, Queue, Schema, Semaphore, Stream } from "effect";
-import { TestClock } from "effect/testing";
+} from "@t3tools/contracts/providerAccounts";
+import { ServerProvider } from "@t3tools/contracts/server";
+import * as Clock from "effect/Clock";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import { makeProviderAccountAutoSwitch } from "./ProviderAccountAutoSwitch.ts";
 import type {

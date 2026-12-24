@@ -1,21 +1,21 @@
 // fork: provider accounts
-import {
-  WS_METHODS,
-  type ProviderAccountsListInput,
-  type ProviderAccountsAutoSwitchEventsInput,
-  type ProviderAccountsSnapshot,
-  type ProviderAccountsRefreshUsageInput,
-  type ProviderAccountsStartLoginInput,
-  type ProviderAccountsSubmitLoginCodeInput,
-  type ProviderAccountsCancelLoginInput,
-  type ProviderAccountsSwitchInput,
-  type ProviderAccountsRenameInput,
-  type ProviderAccountsRemoveInput,
-  type ProviderAccountsSetAutoSwitchInput,
-  type ProviderAccountsSetWindowPrimerInput,
-  type ProviderAccountsActivityInput,
-  type ProviderAccountsSetAutoSwitchExcludedInput,
-} from "@t3tools/contracts";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type {
+  ProviderAccountsListInput,
+  ProviderAccountsAutoSwitchEventsInput,
+  ProviderAccountsSnapshot,
+  ProviderAccountsRefreshUsageInput,
+  ProviderAccountsStartLoginInput,
+  ProviderAccountsSubmitLoginCodeInput,
+  ProviderAccountsCancelLoginInput,
+  ProviderAccountsSwitchInput,
+  ProviderAccountsRenameInput,
+  ProviderAccountsRemoveInput,
+  ProviderAccountsSetAutoSwitchInput,
+  ProviderAccountsSetWindowPrimerInput,
+  ProviderAccountsActivityInput,
+  ProviderAccountsSetAutoSwitchExcludedInput,
+} from "@t3tools/contracts/providerAccounts";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import type { ProviderAccountsService } from "./ProviderAccountsService.ts";

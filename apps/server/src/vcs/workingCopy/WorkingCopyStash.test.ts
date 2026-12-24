@@ -3,9 +3,9 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import type { WorkingCopyStashEntry } from "@t3tools/contracts";
+import type { WorkingCopyStashEntry } from "@t3tools/contracts/workingCopy";
 import { LOG_FIELD_SEPARATOR, LOG_RECORD_SEPARATOR } from "./commands.ts";
 import { commitStaged } from "./WorkingCopyCommit.ts";
 import { stagePaths } from "./WorkingCopyStaging.ts";

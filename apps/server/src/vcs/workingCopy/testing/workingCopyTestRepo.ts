@@ -14,7 +14,7 @@ import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import type * as Scope from "effect/Scope";
 
-import type { VcsError } from "@t3tools/contracts";
+import type { VcsError } from "@t3tools/contracts/vcs";
 import { ServerConfig } from "../../../config.ts";
 import * as GitVcsDriver from "../../GitVcsDriver.ts";
 import * as VcsDriver from "../../VcsDriver.ts";

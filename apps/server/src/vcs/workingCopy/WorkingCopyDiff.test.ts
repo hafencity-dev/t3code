@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
-import { WorkingCopyInvalidRevisionError } from "@t3tools/contracts";
+import { WorkingCopyInvalidRevisionError } from "@t3tools/contracts/workingCopy";
 import { readCommitFileDiff, readDiff, readFileAtRef } from "./WorkingCopyDiff.ts";
 import { commitStaged } from "./WorkingCopyCommit.ts";
 import { stagePaths } from "./WorkingCopyStaging.ts";

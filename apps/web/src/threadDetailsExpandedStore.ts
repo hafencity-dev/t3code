@@ -1,6 +1,6 @@
 import { profileStorageKey } from "./lib/localProfileStorage"; // fork: local profiles
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useSyncExternalStore } from "react";
 
 import { createMemoryStorage } from "./lib/storage";

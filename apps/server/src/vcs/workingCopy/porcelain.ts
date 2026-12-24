@@ -5,7 +5,7 @@
  * `diff --numstat -z` reads. No Effect, no I/O: everything here is a function
  * of a string.
  */
-import type { WorkingCopyChange, WorkingCopyFile } from "@t3tools/contracts";
+import type { WorkingCopyChange, WorkingCopyFile } from "@t3tools/contracts/workingCopy";
 
 /**
  * Porcelain v1 status letters. Anything unrecognised folds onto `modified`

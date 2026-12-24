@@ -5,7 +5,7 @@
  * dir, not from parsing any command output. This is what lets the panel say
  * "you are mid-rebase" without asking git anything extra.
  */
-import type { WorkingCopyOperation } from "@t3tools/contracts";
+import type { WorkingCopyOperation } from "@t3tools/contracts/workingCopy";
 
 /**
  * The git-dir entry names worth reading, most specific first. Order matters:

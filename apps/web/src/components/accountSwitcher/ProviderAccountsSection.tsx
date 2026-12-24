@@ -1,11 +1,11 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   ProviderAccount,
   ProviderAccountAutoSwitchEvent,
   ProviderAccountDriver,
   ProviderAccountGroup,
   ProviderAccountId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerAccounts";
 import { T, useGT, useMessages } from "gt-react";
 import { PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";

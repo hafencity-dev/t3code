@@ -4,9 +4,10 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { VcsProcessExitError, WorkingCopyIndexLockedError } from "@t3tools/contracts";
+import { VcsProcessExitError } from "@t3tools/contracts/vcs";
+import { WorkingCopyIndexLockedError } from "@t3tools/contracts/workingCopy";
 import type * as VcsProcess from "../VcsProcess.ts";
 import {
   INDEX_LOCK_BACKOFF_MS,

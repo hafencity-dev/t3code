@@ -1,5 +1,5 @@
 // Read errors take precedence because operation status derived from stale data may be wrong.
-import type { WorkingCopyOperation } from "@t3tools/contracts";
+import type { WorkingCopyOperation } from "@t3tools/contracts/workingCopy";
 import { AlertCircle, AlertTriangle, X } from "lucide-react";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";

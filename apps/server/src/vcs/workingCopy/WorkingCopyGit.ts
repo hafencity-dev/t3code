@@ -19,11 +19,8 @@
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 
-import {
-  VcsProcessExitError,
-  WorkingCopyIndexLockedError,
-  type WorkingCopyError,
-} from "@t3tools/contracts";
+import { VcsProcessExitError } from "@t3tools/contracts/vcs";
+import { WorkingCopyIndexLockedError, type WorkingCopyError } from "@t3tools/contracts/workingCopy";
 import type * as VcsDriver from "../VcsDriver.ts";
 import type * as VcsProcess from "../VcsProcess.ts";
 

@@ -1,4 +1,4 @@
-import { IsoDateTime, NonNegativeInt, TrimmedNonEmptyString } from "@t3tools/contracts";
+import { IsoDateTime, NonNegativeInt, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 
 export const LEGACY_2CODE_IMPORT_VERSION = 1 as const;

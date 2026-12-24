@@ -3,16 +3,15 @@ import * as NodeCrypto from "node:crypto";
 
 import {
   CommandId,
-  DEFAULT_MODEL_BY_PROVIDER,
-  DEFAULT_PROVIDER_INTERACTION_MODE,
   IsoDateTime,
-  type ModelSelection,
   NonNegativeInt,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { DEFAULT_MODEL_BY_PROVIDER } from "@t3tools/contracts/model";
+import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   decodeLegacy2CodeImportManifestJson,
   type Legacy2CodeImportManifest,

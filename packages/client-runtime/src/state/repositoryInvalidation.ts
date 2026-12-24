@@ -1,14 +1,15 @@
 // fork: the single invalidation generation shared by status, mutable queries,
 // paged views and both clients. Registry state is deliberately not global state.
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ExecutionEnvironmentCapabilities } from "@t3tools/contracts/environment";
 import type {
-  EnvironmentId,
-  ExecutionEnvironmentCapabilities,
   VcsInvalidationDomain,
   VcsStatusStreamEvent,
   WorkingCopyRevision,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/git";
 import * as Effect from "effect/Effect";
-import { Atom, type AtomRegistry } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { invalidateCachedVcsRefs } from "./vcsRefInvalidation.ts";
 
 export interface WorkingCopyTarget {

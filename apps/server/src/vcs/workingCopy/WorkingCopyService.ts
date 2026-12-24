@@ -17,7 +17,6 @@ import * as Semaphore from "effect/Semaphore";
 
 import {
   WorkingCopyCwdDeniedError,
-  // fork: f4 AI commit message
   WorkingCopyNothingStagedError,
   type WorkingCopyAbortOperationInput,
   type WorkingCopyAmendCommitInput,
@@ -54,7 +53,7 @@ import {
   type WorkingCopyStatusInput,
   type WorkingCopyStatusResult,
   type WorkingCopyTagCommitInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/workingCopy";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../../orchestration-v2/ProjectStore.ts";
 // fork: f4 AI commit message — the existing text-generation stack, reused whole.

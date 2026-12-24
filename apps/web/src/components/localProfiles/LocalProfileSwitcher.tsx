@@ -1,7 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { createLocalProfilesEnvironmentAtoms } from "@t3tools/client-runtime/state/local-profiles";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, LocalProfile, LocalProfilesSnapshot } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { LocalProfile, LocalProfilesSnapshot } from "@t3tools/contracts/localProfiles";
 import * as Redacted from "effect/Redacted";
 import { T, useGT } from "gt-react";
 import {

@@ -1,6 +1,8 @@
 // fork: account lifecycle fixtures use the same V2 shell contract as connected clients.
-import { OrchestrationV2ThreadShell, ProviderInstanceId } from "@t3tools/contracts";
-import { DateTime, Schema } from "effect";
+import { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import * as DateTime from "effect/DateTime";
+import * as Schema from "effect/Schema";
 const decode = Schema.decodeUnknownSync(OrchestrationV2ThreadShell);
 export const accountThreadShell = (instanceId: ProviderInstanceId) =>
   decode({

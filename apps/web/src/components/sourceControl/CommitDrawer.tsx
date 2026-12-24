@@ -1,6 +1,6 @@
 import { observeResize } from "~/lib/observeResize";
 // The drawer is a measured sibling row so its height stays consistent with the virtualizer.
-import type { WorkingCopyCommitDetail } from "@t3tools/contracts";
+import type { WorkingCopyCommitDetail } from "@t3tools/contracts/workingCopy";
 import { Copy } from "lucide-react";
 import { useEffect, useRef } from "react";
 

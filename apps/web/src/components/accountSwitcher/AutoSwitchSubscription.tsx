@@ -1,11 +1,11 @@
 import { useMessages } from "gt-react";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   ProviderAccountAutoSwitchEvent,
   ProviderAccountDriver,
-} from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+} from "@t3tools/contracts/providerAccounts";
+import * as Atom from "effect/reactivity/Atom";
 import { useContext, useEffect } from "react";
 import { environmentPresentations } from "../../state/presentation";
 import { toastManager } from "../ui/toast";

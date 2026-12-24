@@ -1,9 +1,9 @@
 import {
   ORCHESTRATION_V2_WS_METHODS,
-  WS_METHODS,
   type OrchestrationV2ShellStreamItem,
-  type TerminalMetadataStreamEvent,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { TerminalMetadataStreamEvent } from "@t3tools/contracts/terminal";
 import { Identity } from "@t3tools/shared/fork/profileGitHub";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";

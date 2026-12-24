@@ -8,7 +8,7 @@
  */
 import * as Effect from "effect/Effect";
 
-import type { WorkingCopyBatchResult, WorkingCopyError } from "@t3tools/contracts";
+import type { WorkingCopyBatchResult, WorkingCopyError } from "@t3tools/contracts/workingCopy";
 import * as commands from "./commands.ts";
 import { exitError, type WorkingCopyGit } from "./WorkingCopyGit.ts";
 

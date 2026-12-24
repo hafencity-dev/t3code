@@ -18,4 +18,4 @@ export type {
   WorkingCopyLogEntry,
   WorkingCopyOperation,
   WorkingCopyStatusResult as WorkingCopyStatus,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/workingCopy";

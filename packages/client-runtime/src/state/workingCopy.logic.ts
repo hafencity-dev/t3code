@@ -8,7 +8,7 @@
  *
  * fork: f4 source-control panel
  */
-import type { WorkingCopyLogEntry } from "@t3tools/contracts";
+import type { WorkingCopyLogEntry } from "@t3tools/contracts/workingCopy";
 
 // ─── Commit message ─────────────────────────────────────────────────────────
 

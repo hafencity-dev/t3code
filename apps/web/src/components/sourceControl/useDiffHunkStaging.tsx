@@ -1,6 +1,6 @@
 // Render and stage the same single-file patch from one index side; mixed HEAD diffs cannot stage safely.
 // Hunk actions use annotation portals so busy-state changes do not relayout code.
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { isNewFileDiff } from "~/lib/sourceControl/diffPatch";

@@ -1,6 +1,7 @@
 // fork: provider accounts
-import { ServerProvider, type ServerProviderUsageLimits } from "@t3tools/contracts";
-import { Schema } from "effect";
+import { ServerProvider } from "@t3tools/contracts/server";
+import type { ServerProviderUsageLimits } from "@t3tools/contracts/providerUsageLimits";
+import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 import {
   carriesPreviousAccountWindows,

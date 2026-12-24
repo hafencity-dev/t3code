@@ -1,5 +1,5 @@
 import { T, useGT, useMessages } from "gt-react";
-import type { ProviderAccount } from "@t3tools/contracts";
+import type { ProviderAccount } from "@t3tools/contracts/providerAccounts";
 import {
   CircleCheckIcon,
   CircleSlashIcon,

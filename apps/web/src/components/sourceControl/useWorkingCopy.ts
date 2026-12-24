@@ -10,12 +10,12 @@ import {
   shouldPollWorkingCopy,
   shouldShowStatusErrorBanner,
 } from "@t3tools/client-runtime/state/working-copy-logic";
-import {
-  type EnvironmentId,
-  type WorkingCopyOperation,
-  type WorkingCopyStashEntry,
-  type WorkingCopyStatusResult,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  WorkingCopyOperation,
+  WorkingCopyStashEntry,
+  WorkingCopyStatusResult,
+} from "@t3tools/contracts/workingCopy";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {

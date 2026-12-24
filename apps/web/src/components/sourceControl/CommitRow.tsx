@@ -1,5 +1,5 @@
 // Explicit row height must match virtualization; mounted menu controls remain accessible on touch.
-import type { WorkingCopyLogEntry } from "@t3tools/contracts";
+import type { WorkingCopyLogEntry } from "@t3tools/contracts/workingCopy";
 
 import {
   historyCommitRowHeight,

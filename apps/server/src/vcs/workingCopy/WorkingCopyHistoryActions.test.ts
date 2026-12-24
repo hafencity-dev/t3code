@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
-import { WorkingCopyInvalidRevisionError } from "@t3tools/contracts";
+import { WorkingCopyInvalidRevisionError } from "@t3tools/contracts/workingCopy";
 import {
   checkoutCommit,
   cherryPick,

@@ -1,16 +1,23 @@
 import { accountThreadShell } from "./accountTestFixtures.ts";
-import { ProviderSessionId } from "@t3tools/contracts";
-import { ProviderSessionCloseError } from "../../orchestration-v2/ProviderSessionManager.ts";
-import { describe, expect, it } from "@effect/vitest";
+import { ProviderSessionId } from "@t3tools/contracts/baseSchemas";
 import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
   ProviderInstanceId,
-  ServerSettings,
-  type ServerSettingsPatch,
-} from "@t3tools/contracts";
-import { Deferred, Effect, Fiber, Path, PubSub, Queue, Schema, Semaphore } from "effect";
-import { TestClock } from "effect/testing";
+} from "@t3tools/contracts/providerInstance";
+import { ServerSettings, type ServerSettingsPatch } from "@t3tools/contracts/settings";
+import { ProviderSessionCloseError } from "../../orchestration-v2/ProviderSessionManager.ts";
+import { describe, expect, it } from "@effect/vitest";
+
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Path from "effect/Path";
+import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
+import * as TestClock from "effect/testing/TestClock";
 
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 

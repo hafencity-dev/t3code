@@ -2,31 +2,17 @@
   "eb8939d7f18bd058": "T3 Code kunde inte starta",
   "eb7a98801da6a8d7": "Den här T3-hemkatalogen är inte tillgänglig",
   "a296e790f9a214aa": ["Byt till ", ["requestedApp"], "?"],
-  "0ce4afa127b42905": [
-    "Vid bytet stängs ",
-    ["runningApp"],
-    ". Kommandon i lokala terminaler stoppas, och agenter som körs kan avbrytas."
-  ],
+  "0ce4afa127b42905": ["Vid bytet stängs ", ["runningApp"], ". Kommandon i lokala terminaler stoppas, och agenter som körs kan avbrytas."],
   "ca6445ddae9080f7": ["Byt till ", ["requestedApp"]],
   "a1f25b9eb19f653d": ["Det går inte att byta till ", ["requestedApp"]],
   "e596d72661bcd5cc": "Kontrollera att appen fortfarande är installerad och att du har behörighet att öppna den.",
-  "bc6141a0927f0417": [
-    "Efter det här meddelandet stängs ",
-    ["runningApp"],
-    ". Öppna ",
-    ["requestedApp"],
-    " själv för att fortsätta."
-  ],
+  "bc6141a0927f0417": ["Efter det här meddelandet stängs ", ["runningApp"], ". Öppna ", ["requestedApp"], " själv för att fortsätta."],
   "64e0499bb84f2dbc": "Ange rotadressen till en aktiv T3 Code-utvecklingsserver på den här enheten, i ditt lokala nätverk eller i ditt tailnet.",
   "be9c862bf6362cf6": "Ange hela sökvägen till en byggmapp med index.html.",
   "2fcf62b16083c240": "Det gick inte att spara valet av gränssnitt",
   "e65bbe9fcd576a10": "OK",
   "0d4569fb5cff90e0": "Söker efter en nyare version…",
-  "be924a534cb8ecc5": [
-    "Version ",
-    ["version"],
-    " är tillgänglig. Den kan innehålla en korrigering."
-  ],
+  "be924a534cb8ecc5": ["Version ", ["version"], " är tillgänglig. Den kan innehålla en korrigering."],
   "72dea87608e4858d": ["Uppdatera till ", ["version"]],
   "6c20f0e321c37953": ["Laddar ner ", ["version"], "."],
   "c94fd55a1205c79a": ["Laddar ner ", ["version"], " (", ["percent"], " %)."],
@@ -38,13 +24,9 @@
   "2a1bb6d6e945a5e9": "Kopiera detaljer",
   "36376190a4b2e0fa": "Avsluta",
   "8ac85f6f6b935f15": "Servern skrev ingen utdata.",
+  "7ac6c5e098aabe51": "Tidsgränsen för wslpath överskreds i väntan på svar från WSL.",
   "4b99117c06a10209": ["Version ", ["version"], ". Loggar: ", ["logDir"]],
-  "c7854618856ecd2f": [
-    "Version ",
-    ["version"],
-    ". T3 Code försöker igen i bakgrunden. Loggar: ",
-    ["logDir"]
-  ],
+  "c7854618856ecd2f": ["Version ", ["version"], ". T3 Code försöker igen i bakgrunden. Loggar: ", ["logDir"]],
   "4f12f349194f1c68": "WSL-backend är fortfarande inte tillgänglig",
   "1d2cdba7f33a334f": "WSL-backend kunde inte starta",
   "8d0e24a49eef1cd1": "Kontrollera utvecklingsservern och försök igen.",
@@ -113,17 +95,7 @@
   "2a756fa33474e953": "Starta om",
   "ff98238d55935e08": "Sökningen efter uppdateringar misslyckades",
   "fd5639b545281ae6": "Kunde inte söka efter uppdateringar.",
-  "e370358afa225f8f": [
-    "Den här ",
-    ["build"],
-    "-versionen kan inte uppdatera sig själv från spåret ",
-    ["saved"],
-    ". Byt tillbaka uppdateringsspåret till ",
-    ["build"],
-    ", eller använd Granska bredvid Uppdateringsspår för att försöka byta till ",
-    ["saved"],
-    " igen."
-  ],
+  "e370358afa225f8f": ["Den här ", ["build"], "-versionen kan inte uppdatera sig själv från spåret ", ["saved"], ". Byt tillbaka uppdateringsspåret till ", ["build"], ", eller använd Granska bredvid Uppdateringsspår för att försöka byta till ", ["saved"], " igen."],
   "1f5f812f6dfbddce": "Ett okänt fel inträffade. Försök igen senare.",
   "21f3082feec7a4a3": "Uppdateringar är inte tillgängliga",
   "f50c240922fc42a6": "Automatiska uppdateringar är inte tillgängliga just nu.",
@@ -192,34 +164,12 @@
   "c38ec1ad5100c82e": "Manuell uppdatering krävs",
   "50423d47fe8e463f": "Den här kopian kan inte installera uppdateringar. Kör AppImage-filen direkt eller installera .deb-paketet på Ubuntu eller Debian.",
   "9836bb67559ddebc": "Öppna nedladdningssidan",
-  "88cc7f7d073f410c": "2code använder Windows-backend för den här starten och försöker med WSL igen nästa gång appen startar.",
-  "13236162d39e498a": "Faller tillbaka på Windows-backend så att 2code kan öppnas. Aktivera WSL-backend igen i Inställningar > Delning och åtkomst när WSL-distributionen är åtgärdad.",
-  "74ecaf154e7b8fe1": "Den här datakatalogen är inte tillgänglig",
-  "51e81d4b1e677b44": "En annan 2code-server, till exempel bakgrundstjänsten, använder den här datakatalogen, eller så är en äldre bakgrundstjänst konfigurerad för den. Stoppa den servern eller prova `t3 update`. Om den äldre startaren inte kan uppdatera kör du `t3 service uninstall` och installerar eventuellt om med `t3 service install` från ett aktuellt CLI. Använd `npx t3@latest` om `t3` saknas eller är inaktuellt, och skicka med `--base-dir` med tjänstens T3-hemkatalog till varje kommando. Öppna sedan 2code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs.",
-  "dae75f61b415faf5": [
-    "Another 2code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `",
-    ["flag"],
-    "` to each command. Then reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."
-  ],
-  "d76cbbee496b8bfe": [
-    "The 2code background service is using this T3 home (PID ",
+  "373dc31f47634e24": [
+    "En annan 2code-server (till exempel `t3 serve` eller en som startats över SSH) använder den här T3-hemkatalogen (PID ",
     ["pid"],
     ", port ",
     ["port"],
-    ", version ",
-    ["version"],
-    "). Stop it with `",
-    ["command"],
-    "` and reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."
-  ],
-  "13a5d65781a2ea03": [
-    "The 2code background service is using this T3 home (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    "). Stop it with `",
-    ["command"],
-    "` and reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."
+    "). Om en 2code-app på en annan dator startade den över SSH startar den appen om den: ta bort eller koppla från SSH-miljön där, eller avsluta appen. Stoppa sedan servern och öppna 2code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
   ],
   "de41b16911348f90": [
     "En annan 2code-server (till exempel `t3 serve` eller en som startats över SSH) använder den här T3-hemkatalogen (PID ",
@@ -230,12 +180,16 @@
     ["version"],
     "). Om en 2code-app på en annan dator startade den över SSH startar den appen om den: ta bort eller koppla från SSH-miljön där, eller avsluta appen. Stoppa sedan servern och öppna 2code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
   ],
-  "373dc31f47634e24": [
-    "En annan 2code-server (till exempel `t3 serve` eller en som startats över SSH) använder den här T3-hemkatalogen (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    "). Om en 2code-app på en annan dator startade den över SSH startar den appen om den: ta bort eller koppla från SSH-miljön där, eller avsluta appen. Stoppa sedan servern och öppna 2code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
+  "88cc7f7d073f410c": "2code använder Windows-backend för den här starten och försöker med WSL igen nästa gång appen startar.",
+  "13a5d65781a2ea03": ["The 2code background service is using this T3 home (PID ", ["pid"], ", port ", ["port"], "). Stop it with `", ["command"], "` and reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."],
+  "13236162d39e498a": "Faller tillbaka på Windows-backend så att 2code kan öppnas. Aktivera WSL-backend igen i Inställningar > Delning och åtkomst när WSL-distributionen är åtgärdad.",
+  "51e81d4b1e677b44": "En annan 2code-server, till exempel bakgrundstjänsten, använder den här datakatalogen, eller så är en äldre bakgrundstjänst konfigurerad för den. Stoppa den servern eller prova `t3 update`. Om den äldre startaren inte kan uppdatera kör du `t3 service uninstall` och installerar eventuellt om med `t3 service install` från ett aktuellt CLI. Använd `npx t3@latest` om `t3` saknas eller är inaktuellt, och skicka med `--base-dir` med tjänstens T3-hemkatalog till varje kommando. Öppna sedan 2code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs.",
+  "dae75f61b415faf5": [
+    "Another 2code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `",
+    ["flag"],
+    "` to each command. Then reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
-  "6d3e720818b5f33a": ["2code ", ["version"], " är den senaste tillgängliga versionen."]
+  "d76cbbee496b8bfe": ["The 2code background service is using this T3 home (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stop it with `", ["command"], "` and reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."],
+  "6d3e720818b5f33a": ["2code ", ["version"], " är den senaste tillgängliga versionen."],
+  "74ecaf154e7b8fe1": "Den här datakatalogen är inte tillgänglig"
 }

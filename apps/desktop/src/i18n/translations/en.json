@@ -2,20 +2,11 @@
   "eb8939d7f18bd058": "T3 Code failed to start",
   "eb7a98801da6a8d7": "This T3 home is unavailable",
   "a296e790f9a214aa": ["Switch to ", ["requestedApp"], "?"],
-  "0ce4afa127b42905": [
-    "Switching will close ",
-    ["runningApp"],
-    ". Commands in local terminals will stop, and running agents may be interrupted."
-  ],
+  "0ce4afa127b42905": ["Switching will close ", ["runningApp"], ". Commands in local terminals will stop, and running agents may be interrupted."],
   "ca6445ddae9080f7": ["Switch to ", ["requestedApp"]],
   "a1f25b9eb19f653d": ["Can't switch to ", ["requestedApp"]],
   "e596d72661bcd5cc": "Check that the app is still installed and you have permission to open it.",
-  "bc6141a0927f0417": [
-    ["runningApp"],
-    " will close after this message. Open ",
-    ["requestedApp"],
-    " yourself to continue."
-  ],
+  "bc6141a0927f0417": [["runningApp"], " will close after this message. Open ", ["requestedApp"], " yourself to continue."],
   "64e0499bb84f2dbc": "Enter the root URL of a running T3 Code development server on this device, your LAN or your tailnet.",
   "be9c862bf6362cf6": "Enter the full path to a build folder containing index.html.",
   "2fcf62b16083c240": "Could not save the frontend preference",
@@ -33,13 +24,9 @@
   "2a1bb6d6e945a5e9": "Copy details",
   "36376190a4b2e0fa": "Quit",
   "8ac85f6f6b935f15": "The server wrote no output.",
+  "7ac6c5e098aabe51": "wslpath timed out waiting for WSL to respond.",
   "4b99117c06a10209": ["Version ", ["version"], ". Logs: ", ["logDir"]],
-  "c7854618856ecd2f": [
-    "Version ",
-    ["version"],
-    ". T3 Code tries again in the background. Logs: ",
-    ["logDir"]
-  ],
+  "c7854618856ecd2f": ["Version ", ["version"], ". T3 Code tries again in the background. Logs: ", ["logDir"]],
   "4f12f349194f1c68": "WSL backend is still unavailable",
   "1d2cdba7f33a334f": "WSL backend couldn't start",
   "8d0e24a49eef1cd1": "Check the dev server, then try again.",
@@ -108,17 +95,7 @@
   "2a756fa33474e953": "Restart",
   "ff98238d55935e08": "Update check failed",
   "fd5639b545281ae6": "Could not check for updates.",
-  "e370358afa225f8f": [
-    "This ",
-    ["build"],
-    " build can't update from the ",
-    ["saved"],
-    " track on its own. Switch the update track back to ",
-    ["build"],
-    ", or use Review beside Update track to retry the switch to ",
-    ["saved"],
-    "."
-  ],
+  "e370358afa225f8f": ["This ", ["build"], " build can't update from the ", ["saved"], " track on its own. Switch the update track back to ", ["build"], ", or use Review beside Update track to retry the switch to ", ["saved"], "."],
   "1f5f812f6dfbddce": "An unknown error occurred. Please try again later.",
   "21f3082feec7a4a3": "Updates unavailable",
   "f50c240922fc42a6": "Automatic updates are not available right now.",
@@ -187,34 +164,12 @@
   "c38ec1ad5100c82e": "Manual update required",
   "50423d47fe8e463f": "This copy can’t install updates. Run the AppImage directly or install the .deb on Ubuntu or Debian.",
   "9836bb67559ddebc": "Open downloads",
-  "88cc7f7d073f410c": "2code will use the Windows backend for this launch and retry WSL the next time the app starts.",
-  "13236162d39e498a": "Falling back to the Windows backend so 2code can open. Re-enable the WSL backend from Settings > Sharing & access once the WSL distro is fixed.",
-  "74ecaf154e7b8fe1": "This data directory is unavailable",
-  "51e81d4b1e677b44": "Another 2code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server.",
-  "dae75f61b415faf5": [
-    "Another 2code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `",
-    ["flag"],
-    "` to each command. Then reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."
-  ],
-  "d76cbbee496b8bfe": [
-    "The 2code background service is using this T3 home (PID ",
+  "373dc31f47634e24": [
+    "Another 2code server (for example `t3 serve`, or one started over SSH) is using this T3 home (PID ",
     ["pid"],
     ", port ",
     ["port"],
-    ", version ",
-    ["version"],
-    "). Stop it with `",
-    ["command"],
-    "` and reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."
-  ],
-  "13a5d65781a2ea03": [
-    "The 2code background service is using this T3 home (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    "). Stop it with `",
-    ["command"],
-    "` and reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."
+    "). If a 2code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
   "de41b16911348f90": [
     "Another 2code server (for example `t3 serve`, or one started over SSH) is using this T3 home (PID ",
@@ -225,12 +180,16 @@
     ["version"],
     "). If a 2code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
-  "373dc31f47634e24": [
-    "Another 2code server (for example `t3 serve`, or one started over SSH) is using this T3 home (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    "). If a 2code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."
+  "88cc7f7d073f410c": "2code will use the Windows backend for this launch and retry WSL the next time the app starts.",
+  "13a5d65781a2ea03": ["The 2code background service is using this T3 home (PID ", ["pid"], ", port ", ["port"], "). Stop it with `", ["command"], "` and reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."],
+  "13236162d39e498a": "Falling back to the Windows backend so 2code can open. Re-enable the WSL backend from Settings > Sharing & access once the WSL distro is fixed.",
+  "51e81d4b1e677b44": "Another 2code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server.",
+  "dae75f61b415faf5": [
+    "Another 2code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `",
+    ["flag"],
+    "` to each command. Then reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
-  "6d3e720818b5f33a": ["2code ", ["version"], " is currently the newest version available."]
+  "d76cbbee496b8bfe": ["The 2code background service is using this T3 home (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stop it with `", ["command"], "` and reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."],
+  "6d3e720818b5f33a": ["2code ", ["version"], " is currently the newest version available."],
+  "74ecaf154e7b8fe1": "This data directory is unavailable"
 }

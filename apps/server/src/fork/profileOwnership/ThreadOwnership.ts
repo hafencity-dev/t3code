@@ -1,4 +1,4 @@
-import type { OrchestrationV2StoredEvent } from "@t3tools/contracts";
+import type { OrchestrationV2StoredEvent } from "@t3tools/contracts/orchestrationV2";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";

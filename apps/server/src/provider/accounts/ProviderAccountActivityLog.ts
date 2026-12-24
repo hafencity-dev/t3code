@@ -8,7 +8,7 @@ import {
   ProviderAccountActivityEntry,
   type ProviderAccountsActivityInput,
   type ProviderAccountsActivityResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerAccounts";
 import * as Schema from "effect/Schema";
 import { syncDirectory } from "./durableFs.ts";
 

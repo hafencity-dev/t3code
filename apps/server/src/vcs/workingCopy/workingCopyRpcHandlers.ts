@@ -15,7 +15,7 @@
  */
 import * as Effect from "effect/Effect";
 
-import { WS_METHODS } from "@t3tools/contracts";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type {
   WorkingCopyAbortOperationInput,
   WorkingCopyAmendCommitInput,
@@ -39,8 +39,9 @@ import type {
   WorkingCopyStashRefInput,
   WorkingCopyStatusInput,
   WorkingCopyTagCommitInput,
-  VcsInvalidationDomain, // fork: repository invalidation
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/workingCopy";
+import type { VcsInvalidationDomain } from "@t3tools/contracts/git";
+
 import type { WorkingCopyService } from "./WorkingCopyService.ts";
 import { WorkingCopyMutationObserver } from "./WorkingCopyMutationObserver.ts"; // fork: repository invalidation
 

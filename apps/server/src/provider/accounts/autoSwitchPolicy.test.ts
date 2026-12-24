@@ -1,6 +1,7 @@
 // oxlint-disable effecttsgo/global-date -- fork: real filesystem/CLI fixtures use native I/O, wall-clock timestamps and injected failures.
 // fork: account rotation scenarios use fixed time and no provider I/O.
-import { ProviderAccountId, type ServerProviderUsageWindow } from "@t3tools/contracts";
+import { ProviderAccountId } from "@t3tools/contracts/providerAccounts";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import { describe, expect, it } from "vite-plus/test";
 import {
   chooseNextAccount,

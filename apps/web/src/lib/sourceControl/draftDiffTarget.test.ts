@@ -6,7 +6,7 @@
  * SAME thread ref ChatView keyed the selection by, and the empty state has to
  * stop claiming a file-scoped diff needs a thread.
  */
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

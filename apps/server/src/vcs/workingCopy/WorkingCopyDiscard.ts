@@ -3,11 +3,11 @@
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 
-import {
-  type WorkingCopyDiscardResult,
-  type WorkingCopyError,
-  type WorkingCopyStashEntry,
-} from "@t3tools/contracts";
+import type {
+  WorkingCopyDiscardResult,
+  WorkingCopyError,
+  WorkingCopyStashEntry,
+} from "@t3tools/contracts/workingCopy";
 import * as commands from "./commands.ts";
 import { chunkPathsForExec } from "./WorkingCopyStaging.ts";
 import {

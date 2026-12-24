@@ -4,7 +4,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import { WorkingCopyStashIdentityError } from "@t3tools/contracts";
+import { WorkingCopyStashIdentityError } from "@t3tools/contracts/workingCopy";
 import type { WorkingCopyGit } from "./WorkingCopyGit.ts";
 import {
   acquireFilesStashTransaction,

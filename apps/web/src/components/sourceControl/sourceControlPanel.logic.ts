@@ -4,14 +4,10 @@
  *
  * fork: f4 source-control panel
  */
-import {
-  isProviderAvailable,
-  type ProjectId,
-  type ServerProvider,
-  type ServerSettings,
-  type WorkingCopyFile,
-  type WorkingCopyOperation,
-} from "@t3tools/contracts";
+import { isProviderAvailable, type ServerProvider } from "@t3tools/contracts/server";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ServerSettings } from "@t3tools/contracts/settings";
+import type { WorkingCopyFile, WorkingCopyOperation } from "@t3tools/contracts/workingCopy";
 // fork: f4 AI commit message — the same resolution the server performs.
 import { resolveSourceControlWriterModelSelection } from "@t3tools/shared/serverSettings";
 

@@ -4,14 +4,14 @@ import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import { ServerSettingsError } from "@t3tools/contracts/settings";
+import { TextGenerationError } from "@t3tools/contracts/git";
 import {
-  ServerSettingsError,
-  TextGenerationError,
   WorkingCopyCwdDeniedError,
   WorkingCopyNothingStagedError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/workingCopy";
 import { ProjectionStoreV2 } from "../../orchestration-v2/ProjectionStore.ts";
 import { ProjectStoreV2 } from "../../orchestration-v2/ProjectStore.ts";
 import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";

@@ -42,7 +42,7 @@ describe("clientPersistenceStorage", () => {
     const session = createLocalStorageStub();
     Object.defineProperty(browser, "sessionStorage", { value: session });
     browser.localStorage.setItem("2code:profile-hosts:v1", JSON.stringify(["studio"]));
-    const { DEFAULT_CLIENT_SETTINGS } = await import("@t3tools/contracts");
+    const { DEFAULT_CLIENT_SETTINGS } = await import("@t3tools/contracts/settings");
     let device = { ...DEFAULT_CLIENT_SETTINGS, language: "de", voiceMicrophone: "original" };
     const open = async (id?: string) => {
       vi.resetModules();

@@ -2,14 +2,14 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  type EnvironmentId,
-  type ProviderAccount,
-  type ProviderAccountDriver,
-  type ProviderAccountGroup,
-  type ProviderAccountAutoSwitchEvent,
-  type ProviderAccountId,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ProviderAccount,
+  ProviderAccountDriver,
+  ProviderAccountGroup,
+  ProviderAccountAutoSwitchEvent,
+  ProviderAccountId,
+} from "@t3tools/contracts/providerAccounts";
 import { T, useGT, useMessages } from "gt-react";
 import { HistoryIcon, MonitorIcon, TriangleAlertIcon, UnplugIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";

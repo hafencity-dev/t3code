@@ -3,12 +3,12 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   ProviderAccountId,
   ProviderAccountGroup,
   ProviderAccountDriver,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerAccounts";
 import { useRef, useState } from "react";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";

@@ -1,13 +1,14 @@
 /** Saved-account queries and one-shot login streams, scoped to an environment. */
-import {
-  type EnvironmentId,
-  type ProviderAccountsAutoSwitchEventsInput,
-  type ProviderAccountsStartLoginInput,
-  WS_METHODS,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ProviderAccountsAutoSwitchEventsInput,
+  ProviderAccountsStartLoginInput,
+} from "@t3tools/contracts/providerAccounts";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";

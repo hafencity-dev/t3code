@@ -1,8 +1,8 @@
 import { LocalProfilesSection } from "./LocalProfilesSection.tsx"; // fork: local profiles
 import { useAtomValue } from "@effect/atom-react";
-import { AuthEnvironmentMaintainScope, sessionGrantsScope } from "@t3tools/contracts";
+import { AuthEnvironmentMaintainScope, sessionGrantsScope } from "@t3tools/contracts/auth";
 import { sessionPermissionsUnavailableMessage } from "@t3tools/shared/authScopeOptions";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { useNavigation, useRoute } from "nitro-ui-navigation";
@@ -13,9 +13,10 @@ import { useMessages } from "../../i18n/messages.ts";
 import type { SettingsRoutes } from "../../routes.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { environmentSession } from "../../state/server.ts";
-import { GroupedSection } from "../../ui/Grouped.tsx";
+import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { Note, SettingsPage, ToggleRow } from "./controls.tsx";
+import { selectOnlySettingsEnvironment } from "./EnvironmentPicker.tsx";
 import { ProvidersSection, RoutesSection, ServerUpdateSection } from "./EnvironmentSections.tsx";
 import { ConnectionEnvironmentRow, setEnvironmentPinned } from "./EnvironmentRows.tsx";
 
@@ -85,6 +86,18 @@ export function EnvironmentScreen() {
         <LocalProfilesSection environmentId={environmentId} />
       ) : null}
       <RoutesSection environmentId={environmentId} />
+      <GroupedSection>
+        <GroupedRow
+          icon="person.2"
+          title={m(msg("Sharing & access"))}
+          subtitle={m(msg("Clients and pairing links"))}
+          chevron
+          onPress={() => {
+            selectOnlySettingsEnvironment(environmentId);
+            navigation.push("Access");
+          }}
+        />
+      </GroupedSection>
       {outdated ? (
         <ServerUpdateSection environmentId={environmentId} connected={connected} outdated />
       ) : null}

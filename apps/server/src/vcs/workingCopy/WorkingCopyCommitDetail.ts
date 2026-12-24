@@ -15,7 +15,7 @@ import type {
   WorkingCopyCommitRef,
   WorkingCopyError,
   WorkingCopyRefKind,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/workingCopy";
 import * as commands from "./commands.ts";
 import { parseNumstatZ } from "./porcelain.ts";
 import type { WorkingCopyGit } from "./WorkingCopyGit.ts";

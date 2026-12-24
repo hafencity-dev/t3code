@@ -1,10 +1,6 @@
 // fork: source-control panel with repository-scoped drafts and shared mutation permissions.
-import type {
-  EnvironmentId,
-  ProjectId,
-  WorkingCopyFile,
-  WorkingCopyLogEntry,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { WorkingCopyFile, WorkingCopyLogEntry } from "@t3tools/contracts/workingCopy";
 import type { HistoryFilter } from "@t3tools/client-runtime/state/working-copy-logic";
 import { historyAuthorFacets } from "@t3tools/client-runtime/state/working-copy-logic";
 import { useAtomValue } from "@effect/atom-react";

@@ -1,5 +1,6 @@
 // fork: provider accounts — per-account in-flight tracking for store probes and window starts.
-import { Effect, Semaphore } from "effect";
+import * as Effect from "effect/Effect";
+import * as Semaphore from "effect/Semaphore";
 import type * as Scope from "effect/Scope";
 
 /** Far above the probe and window-start concurrency; a switch takes all of them. */

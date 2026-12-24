@@ -1,4 +1,8 @@
-import type { WorkflowQuestion, WorkflowRun, WorkflowRunSubject } from "@t3tools/contracts";
+import type {
+  WorkflowQuestion,
+  WorkflowRun,
+  WorkflowRunSubject,
+} from "@t3tools/contracts/workflow";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";

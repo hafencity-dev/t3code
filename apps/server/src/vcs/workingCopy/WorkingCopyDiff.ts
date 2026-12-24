@@ -11,7 +11,7 @@ import type {
   WorkingCopyDiffResult,
   WorkingCopyError,
   WorkingCopyFileContentResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/workingCopy";
 import * as commands from "./commands.ts";
 import type { WorkingCopyGit } from "./WorkingCopyGit.ts";
 

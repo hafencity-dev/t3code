@@ -3,11 +3,10 @@ import * as Schema from "effect/Schema";
 import {
   type AntigravityQuotaPool,
   ProviderAccountError,
-  ClaudeSettings,
-  CodexSettings,
   ProviderAccountId,
-  ServerProviderUsageLimits,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerAccounts";
+import { ClaudeSettings, CodexSettings } from "@t3tools/contracts/settings";
+import { ServerProviderUsageLimits } from "@t3tools/contracts/providerUsageLimits";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

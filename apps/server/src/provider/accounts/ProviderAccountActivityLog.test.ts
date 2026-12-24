@@ -3,7 +3,7 @@
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { ProviderAccountId } from "@t3tools/contracts";
+import { ProviderAccountId } from "@t3tools/contracts/providerAccounts";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import {
   ACTIVITY_KEEP,

@@ -6,7 +6,7 @@
  */
 import * as Effect from "effect/Effect";
 
-import type { WorkingCopyStashEntry } from "@t3tools/contracts";
+import type { WorkingCopyStashEntry } from "@t3tools/contracts/workingCopy";
 import * as commands from "./commands.ts";
 import type { WorkingCopyGit } from "./WorkingCopyGit.ts";
 import { readIdentityStashLog, withStashIdentity } from "./WorkingCopyStashIdentity.ts";

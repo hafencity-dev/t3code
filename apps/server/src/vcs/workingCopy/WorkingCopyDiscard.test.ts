@@ -10,7 +10,10 @@ import {
   supportsPathspecStash,
 } from "./WorkingCopyDiscard.ts";
 import { readStashList } from "./WorkingCopyStash.ts";
-import type { WorkingCopyDiscardResult, WorkingCopyStashEntry } from "@t3tools/contracts";
+import type {
+  WorkingCopyDiscardResult,
+  WorkingCopyStashEntry,
+} from "@t3tools/contracts/workingCopy";
 import { readWorkingCopyStatus } from "./WorkingCopyStatus.ts";
 import { stagePaths } from "./WorkingCopyStaging.ts";
 import { commitStaged } from "./WorkingCopyCommit.ts";

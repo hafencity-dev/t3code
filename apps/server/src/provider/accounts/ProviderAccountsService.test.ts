@@ -3,25 +3,35 @@
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { NodeServices } from "@effect/platform-node";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { OrchestrationV2ThreadShellSnapshot } from "@t3tools/contracts/orchestrationV2";
 import {
-  OrchestrationV2ThreadShellSnapshot,
   ProviderAccountId,
-  ProviderAuthState,
+  type ProviderAccountsSnapshot,
+} from "@t3tools/contracts/providerAccounts";
+import { ProviderAuthState } from "@t3tools/contracts/providerSetup";
+import {
   ProviderInstanceId,
   ProviderDriverKind,
-  ServerProvider,
-  WS_METHODS,
-  type ProviderAccountsSnapshot,
   type ProviderInstanceEnvironment,
-  SecretProviderId,
-  type ManagedPolicySummary,
-} from "@t3tools/contracts";
-import { Deferred, Effect, Fiber, Layer, PubSub, Queue, Schema, Scope, Stream } from "effect";
+} from "@t3tools/contracts/providerInstance";
+import { ServerProvider } from "@t3tools/contracts/server";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { SecretProviderId } from "@t3tools/contracts/secretReference";
+import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Clock from "effect/Clock";
-import { TestClock } from "effect/testing";
+import * as TestClock from "effect/testing/TestClock";
 import { afterEach, beforeEach, vi } from "vite-plus/test";
 import { describe, expect, it } from "@effect/vitest";
 import * as ServerConfig from "../../config.ts";

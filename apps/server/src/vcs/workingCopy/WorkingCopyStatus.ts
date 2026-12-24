@@ -9,7 +9,7 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
-import type { WorkingCopyError, WorkingCopyStatusResult } from "@t3tools/contracts";
+import type { WorkingCopyError, WorkingCopyStatusResult } from "@t3tools/contracts/workingCopy";
 import * as commands from "./commands.ts";
 import { operationFromGitDirEntries } from "./operationMarkers.ts";
 import { applyNumstat, parseAheadBehind, parseNumstatZ, parsePorcelainV1Z } from "./porcelain.ts";

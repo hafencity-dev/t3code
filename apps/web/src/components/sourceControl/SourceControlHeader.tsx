@@ -5,7 +5,7 @@
  *
  * fork: f4 source-control panel
  */
-import type { WorkingCopyStatusResult } from "@t3tools/contracts";
+import type { WorkingCopyStatusResult } from "@t3tools/contracts/workingCopy";
 import type { ReactNode } from "react";
 import {
   Archive,

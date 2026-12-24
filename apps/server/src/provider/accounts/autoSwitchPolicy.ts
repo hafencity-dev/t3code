@@ -3,9 +3,11 @@ import type {
   AntigravityQuotaPool,
   ProviderAccount,
   ProviderAccountId,
+} from "@t3tools/contracts/providerAccounts";
+import type {
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerUsageLimits";
 import {
   accountGatingWindows,
   PRIMARY_WEEKLY_WINDOW_ID,

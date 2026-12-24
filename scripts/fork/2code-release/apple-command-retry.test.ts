@@ -1,6 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Clock, Effect, Fiber, Schema } from "effect";
-import { TestClock } from "effect/testing";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
 import { retryAppleNetworkCommand } from "./apple-command-retry.ts";
 
 class CommandFailure extends Schema.TaggedError<CommandFailure>()("CommandFailure", {

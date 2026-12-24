@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
-import { ServerProviderUsageLimits } from "@t3tools/contracts";
+import { ServerProviderUsageLimits } from "@t3tools/contracts/providerUsageLimits";
 import { CLAUDE_SESSION_RESERVE_PERCENT } from "@t3tools/shared/fork/accountUsageWindows";
 import * as Schema from "effect/Schema";
 import { materializeClaudeAccountHome } from "./ClaudeAccountHome.ts";

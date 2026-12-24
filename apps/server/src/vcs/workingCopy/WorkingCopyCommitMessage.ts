@@ -17,14 +17,14 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
-import {
-  TextGenerationError,
-  VcsProcessSpawnError,
-  type ModelSelection,
-  type SourceControlWritingStyleSettings,
-  type WorkingCopyError,
-  type WorkingCopyGeneratedCommitMessage,
-} from "@t3tools/contracts";
+import { TextGenerationError } from "@t3tools/contracts/git";
+import { VcsProcessSpawnError } from "@t3tools/contracts/vcs";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { SourceControlWritingStyleSettings } from "@t3tools/contracts/settings";
+import type {
+  WorkingCopyError,
+  WorkingCopyGeneratedCommitMessage,
+} from "@t3tools/contracts/workingCopy";
 
 import {
   conventionalCommitsTextGenerationPolicy,

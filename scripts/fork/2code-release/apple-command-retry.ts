@@ -1,4 +1,5 @@
-import { Effect, Schedule } from "effect";
+import * as Effect from "effect/Effect";
+import * as Schedule from "effect/Schedule";
 import { isTransientAppleNetworkError } from "./apple-network-retry.ts";
 
 // Command errors include captured stdout/stderr in their message. Error 68 alone

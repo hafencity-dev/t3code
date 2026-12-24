@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
-import { WorkingCopyInvalidRevisionError } from "@t3tools/contracts";
+import { WorkingCopyInvalidRevisionError } from "@t3tools/contracts/workingCopy";
 import * as commands from "./commands.ts";
 
 describe("hash-ish validation", () => {

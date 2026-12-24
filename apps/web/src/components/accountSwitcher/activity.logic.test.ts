@@ -1,4 +1,7 @@
-import { ProviderAccountId, type ProviderAccountActivityEntry } from "@t3tools/contracts";
+import {
+  ProviderAccountId,
+  type ProviderAccountActivityEntry,
+} from "@t3tools/contracts/providerAccounts";
 import { describe, expect, it } from "vite-plus/test";
 import {
   ACTIVITY_MAX_ENTRIES,

@@ -1,6 +1,6 @@
 import { localProfiles } from "../platform/localProfiles.ts"; // fork: local profiles
 import { T3Voice } from "app-t3voice";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { Appearance } from "nitro-ui-renderer";
 
 import { applyLanguage } from "../i18n/messages.ts";

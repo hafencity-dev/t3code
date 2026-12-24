@@ -1,9 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { createLocalProfilesEnvironmentAtoms } from "@t3tools/client-runtime/state/local-profiles";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Redacted from "effect/Redacted";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { reloadAppAsync } from "expo";
 import { useGT } from "gt-react-native";
 import { useEffect, useRef, useState, type ReactNode } from "react";

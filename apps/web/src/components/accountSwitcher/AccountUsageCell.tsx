@@ -1,5 +1,5 @@
 import { T, useGT } from "gt-react";
-import type { AntigravityQuotaPool, ProviderAccount } from "@t3tools/contracts";
+import type { AntigravityQuotaPool, ProviderAccount } from "@t3tools/contracts/providerAccounts";
 import { cn } from "../../lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { accountUsageCellView, usageWindowTooltipLine, type UsageCellKind } from "./accounts.logic";

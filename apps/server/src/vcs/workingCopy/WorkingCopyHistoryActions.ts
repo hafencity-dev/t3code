@@ -6,7 +6,7 @@
  */
 import * as Effect from "effect/Effect";
 
-import type { WorkingCopyResetMode } from "@t3tools/contracts";
+import type { WorkingCopyResetMode } from "@t3tools/contracts/workingCopy";
 import * as commands from "./commands.ts";
 import type { WorkingCopyGit } from "./WorkingCopyGit.ts";
 import { commitStaged } from "./WorkingCopyCommit.ts";

@@ -1,6 +1,7 @@
 // oxlint-disable effecttsgo/global-date, effecttsgo/global-date-in-effect, effecttsgo/global-error-in-effect-failure -- fork: real filesystem/CLI fixtures use native I/O, wall-clock timestamps and injected failures.
 // fork: provider accounts
-import { ClaudeSettings, ProviderAccountId } from "@t3tools/contracts";
+import { ClaudeSettings } from "@t3tools/contracts/settings";
+import { ProviderAccountId } from "@t3tools/contracts/providerAccounts";
 import { describe, expect, it } from "@effect/vitest";
 import * as ClaudeSdk from "@anthropic-ai/claude-agent-sdk";
 import * as NodeServices from "@effect/platform-node/NodeServices";

@@ -11,10 +11,13 @@ import { signInAntigravityAccount } from "./AntigravityAccountLogin.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   defaultInstanceIdForDriver,
-  ProviderAccountError,
-  ProviderSetupError,
-  ProviderAccountId,
   ProviderDriverKind,
+  type ProviderInstanceId,
+  type ResolvedProviderInstanceEnvironment,
+} from "@t3tools/contracts/providerInstance";
+import {
+  ProviderAccountError,
+  ProviderAccountId,
   type ProviderAccount,
   type ProviderAccountDriver,
   type ProviderAccountLoginEvent,
@@ -27,22 +30,20 @@ import {
   type ProviderAccountsStartLoginInput,
   type ProviderAccountsSwitchInput,
   type ProviderAccountsSnapshot,
-  type ProviderInstanceId,
-  type ServerProvider,
-  type ServerSettings,
-} from "@t3tools/contracts";
-import {
-  Clock,
-  Context,
-  DateTime,
-  Effect,
-  Layer,
-  PubSub,
-  Queue,
-  Schema,
-  Semaphore,
-  Stream,
-} from "effect";
+} from "@t3tools/contracts/providerAccounts";
+import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { ServerSettings } from "@t3tools/contracts/settings";
+import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
 import { makeProviderAccountAutoSwitch } from "./ProviderAccountAutoSwitch.ts";
 import {
   createProviderAccountActivityLog,
@@ -58,7 +59,7 @@ import {
 } from "./ClaudeWindowPrime.ts";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
-import type { ChildProcessSpawner } from "effect/process";
+import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { ServerConfig } from "../../config.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ProviderSessionManager from "../../orchestration-v2/ProviderSessionManager.ts";
@@ -70,7 +71,7 @@ import { resolveCodexHomeLayout } from "../Drivers/CodexHomeLayout.ts";
 import { ProviderRegistry } from "../ProviderRegistry.ts";
 import { ProviderInstanceRegistry } from "../ProviderInstanceRegistry.ts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
-import type { ResolvedProviderInstanceEnvironment } from "@t3tools/contracts";
+
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { materializeCodexAccountHome } from "./CodexAccountHome.ts";
 import { inactiveClaudeProbeEnvironment } from "./ClaudeAccountHome.ts";

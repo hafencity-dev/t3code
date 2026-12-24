@@ -2,7 +2,8 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ProviderAccount } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderAccount } from "@t3tools/contracts/providerAccounts";
 import { useState } from "react";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {

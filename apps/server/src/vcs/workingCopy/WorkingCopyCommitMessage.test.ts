@@ -1,7 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
-import { TextGenerationError, type SourceControlWritingStyleSettings } from "@t3tools/contracts";
+import { TextGenerationError } from "@t3tools/contracts/git";
+import type { SourceControlWritingStyleSettings } from "@t3tools/contracts/settings";
 
 import {
   formatCommitMessage,

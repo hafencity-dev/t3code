@@ -4,11 +4,11 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type {
   AntigravityQuotaPool,
-  EnvironmentId,
   ProviderAccountAutoSwitchEvent,
   ProviderAccountGroup,
   ProviderAccountId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerAccounts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { CLAUDE_SESSION_RESERVE_PERCENT } from "@t3tools/shared/fork/accountUsageWindows";
 import { T, useGT, useMessages } from "gt-react";
 import { useId, useRef, useState } from "react";

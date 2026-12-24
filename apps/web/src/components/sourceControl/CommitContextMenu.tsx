@@ -1,5 +1,5 @@
 // Hard reset requires typed confirmation; recoverable reset modes do not.
-import type { WorkingCopyLogEntry } from "@t3tools/contracts";
+import type { WorkingCopyLogEntry } from "@t3tools/contracts/workingCopy";
 import {
   Menu,
   MenuGroupLabel,

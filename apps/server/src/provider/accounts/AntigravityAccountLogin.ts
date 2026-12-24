@@ -1,10 +1,10 @@
-import {
-  ProviderAccountError,
-  type ProviderInstanceId,
-  type ProviderSetupError,
-} from "@t3tools/contracts";
+import { ProviderAccountError } from "@t3tools/contracts/providerAccounts";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ProviderSetupError } from "@t3tools/contracts/providerSetup";
 import type { ProviderAuthController } from "@t3tools/provider-core/server/auth";
-import { Effect, Option, Stream } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
 import { ProviderAccountLoginError } from "./ProviderAccountLogin.ts";
 
 /** Bridge the existing, owner-scoped Google sign-in to the switcher's cancellable RPC stream. */

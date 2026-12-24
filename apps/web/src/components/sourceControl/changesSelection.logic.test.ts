@@ -1,4 +1,4 @@
-import type { WorkingCopyFile } from "@t3tools/contracts";
+import type { WorkingCopyFile } from "@t3tools/contracts/workingCopy";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

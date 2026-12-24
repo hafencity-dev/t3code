@@ -2,7 +2,7 @@ import { observeResize } from "~/lib/observeResize";
 // Fold the graph over contiguous newest-first history; suppress it for filtered or reordered views.
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import type { HistoryFilter } from "@t3tools/client-runtime/state/working-copy-logic";
-import type { WorkingCopyCommitDetail, WorkingCopyLogEntry } from "@t3tools/contracts";
+import type { WorkingCopyCommitDetail, WorkingCopyLogEntry } from "@t3tools/contracts/workingCopy";
 import { AlertCircle, GitCommitHorizontal, SearchX, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 

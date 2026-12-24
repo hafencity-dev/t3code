@@ -13,7 +13,7 @@ import {
   WorkingCopyInvalidRevisionError,
   type WorkingCopyOperation,
   type WorkingCopyResetMode,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/workingCopy";
 
 /** Field/record separators, so a `|` or a newline in a subject cannot corrupt alignment. */
 export const LOG_FIELD_SEPARATOR = "\x1f";

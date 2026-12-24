@@ -1,5 +1,5 @@
 // Busy controls must visibly reject presses while their shared action guard is occupied.
-import type { WorkingCopyFile, WorkingCopyStashEntry } from "@t3tools/contracts";
+import type { WorkingCopyFile, WorkingCopyStashEntry } from "@t3tools/contracts/workingCopy";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vite-plus/test";
 

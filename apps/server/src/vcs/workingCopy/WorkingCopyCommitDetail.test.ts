@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
-import { WorkingCopyInvalidRevisionError } from "@t3tools/contracts";
+import { WorkingCopyInvalidRevisionError } from "@t3tools/contracts/workingCopy";
 import { LOG_FIELD_SEPARATOR } from "./commands.ts";
 import { parseCommitRefs, parseNameStatusZ, readCommitDetail } from "./WorkingCopyCommitDetail.ts";
 import { commitStaged } from "./WorkingCopyCommit.ts";

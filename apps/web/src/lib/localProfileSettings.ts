@@ -2,8 +2,8 @@ import {
   ClientSettingsSchema,
   DEFAULT_CLIENT_SETTINGS,
   type ClientSettings,
-  type LocalApi,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import type { LocalApi } from "@t3tools/contracts/ipc";
 import * as Equal from "effect/Equal";
 import { getLocalStorageItem, setLocalStorageItem } from "../hooks/useLocalStorage";
 import { profileStorageKey } from "./localProfileStorage";

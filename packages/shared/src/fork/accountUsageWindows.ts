@@ -1,11 +1,11 @@
 // fork: which usage windows decide an account's headroom, shared by the account switcher
 // (web) and the auto-switch policy and window primer (server).
 import { antigravityUsageWindowPool } from "../usageLimits.ts";
+import type { AntigravityQuotaPool } from "@t3tools/contracts/providerAccounts";
 import type {
-  AntigravityQuotaPool,
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerUsageLimits";
 
 export const CLAUDE_SESSION_RESERVE_PERCENT = 20;
 

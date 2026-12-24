@@ -2,15 +2,22 @@ import {
   AntigravitySettings,
   ClaudeSettings,
   CodexSettings,
-  defaultInstanceIdForDriver,
-  ProviderAccountBusyError,
-  ProviderAccountError,
-  ProviderDriverKind,
-  type ProviderAccountDriver,
   type ServerSettings,
   type ServerSettingsPatch,
-} from "@t3tools/contracts";
-import { Effect, Equal, PubSub, Schema } from "effect";
+} from "@t3tools/contracts/settings";
+import {
+  defaultInstanceIdForDriver,
+  ProviderDriverKind,
+} from "@t3tools/contracts/providerInstance";
+import {
+  ProviderAccountBusyError,
+  ProviderAccountError,
+  type ProviderAccountDriver,
+} from "@t3tools/contracts/providerAccounts";
+import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
+import * as PubSub from "effect/PubSub";
+import * as Schema from "effect/Schema";
 
 import type { ProviderSessionManagerV2Shape } from "../../orchestration-v2/ProviderSessionManager.ts";
 import type { ProjectionStoreV2Shape } from "../../orchestration-v2/ProjectionStore.ts";

@@ -1,9 +1,11 @@
 import type { MessageResolver, Unresolved } from "~/i18n/messages";
 import { mSource, msg } from "gt-react";
-import { defaultInstanceIdForDriver, ProviderDriverKind } from "@t3tools/contracts";
+import {
+  defaultInstanceIdForDriver,
+  ProviderDriverKind,
+} from "@t3tools/contracts/providerInstance";
 import type {
   AntigravityQuotaPool,
-  EnvironmentId,
   ProviderAccount,
   ProviderAccountAutoSwitchEvent,
   ProviderAccountDriver,
@@ -11,9 +13,11 @@ import type {
   ProviderAccountId,
   ProviderAccountLoginEvent,
   ProviderAccountWindowPrimer,
-  ServerProvider,
-  ServerProviderUsageWindow,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerAccounts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
+
 import { formatDuration, formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
 import {
   accountGatingWindows,

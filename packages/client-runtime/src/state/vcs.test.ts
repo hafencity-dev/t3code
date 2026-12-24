@@ -1,9 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import {
-  SourceControlProviderKind,
-  type VcsStatusLocalResult,
-  type VcsStatusRemoteResult,
-} from "@t3tools/contracts";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import type { VcsStatusLocalResult, VcsStatusRemoteResult } from "@t3tools/contracts/git";
 
 import { applyVcsStatusQueryEvent } from "./vcs.ts";
 

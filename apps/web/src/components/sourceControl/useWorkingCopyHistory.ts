@@ -11,7 +11,7 @@ import {
 } from "@t3tools/client-runtime/state/working-copy-logic";
 import { workingCopyRevisionAtom } from "@t3tools/client-runtime/state/working-copy";
 import { useAtomValue } from "@effect/atom-react";
-import type { WorkingCopyLogEntry } from "@t3tools/contracts";
+import type { WorkingCopyLogEntry } from "@t3tools/contracts/workingCopy";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {

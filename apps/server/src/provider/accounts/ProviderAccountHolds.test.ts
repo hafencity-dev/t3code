@@ -1,6 +1,8 @@
 // fork: provider accounts
 import { describe, expect, it } from "@effect/vitest";
-import { Deferred, Effect, Fiber } from "effect";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import { makeProviderAccountHolds } from "./ProviderAccountHolds.ts";
 
 describe("makeProviderAccountHolds", () => {

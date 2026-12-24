@@ -1,5 +1,5 @@
 // Backups load only while expanded; listing them starts a Git subprocess.
-import type { WorkingCopyStashEntry } from "@t3tools/contracts";
+import type { WorkingCopyStashEntry } from "@t3tools/contracts/workingCopy";
 import { Archive } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
