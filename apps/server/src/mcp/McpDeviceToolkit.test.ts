@@ -26,6 +26,7 @@ import * as McpServer from "effect/ai/McpServer";
 
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as DeviceService from "../device/DeviceService.ts";
+import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import { descriptorOf } from "../peer/PeerLinks.testkit.ts";
 import * as McpHttpServer from "./McpHttpServer.ts";
@@ -127,16 +128,22 @@ const seedThread = (
 ) => {
   const runId = RunId.make(`run:${id}`);
   return Effect.gen(function* () {
-    yield* projections.apply({
-      id: EventId.make(`thread:${id}`),
-      type: "thread.created",
-      threadId: id,
-      occurredAt: EPOCH,
-      payload: McpToolAccessTestkit.idleThreadProjection({
-        ...McpToolAccessTestkit.liveThreadShell(id),
-        projectId,
-        title,
-      }).thread,
+    // fork: the event sink publishes thread ownership for profile-scoped MCP reads.
+    const sink = yield* EventSink.EventSinkV2;
+    yield* sink.write({
+      events: [
+        {
+          id: EventId.make(`thread:${id}`),
+          type: "thread.created",
+          threadId: id,
+          occurredAt: EPOCH,
+          payload: McpToolAccessTestkit.idleThreadProjection({
+            ...McpToolAccessTestkit.liveThreadShell(id),
+            projectId,
+            title,
+          }).thread,
+        },
+      ],
     });
     yield* projections.apply({
       id: EventId.make(`run-${status}:${id}`),
@@ -207,7 +214,11 @@ const seedIdleThreadWithBackground = (
 
 const makeToolkitLayer = <SeedError = never>(
   deviceOverrides: Partial<DeviceService.DeviceService["Service"]>,
-  seedExtraThreads: Effect.Effect<void, SeedError, ProjectionStore.ProjectionStoreV2> = Effect.void,
+  seedExtraThreads: Effect.Effect<
+    void,
+    SeedError,
+    ProjectionStore.ProjectionStoreV2 | EventSink.EventSinkV2
+  > = Effect.void,
 ) => {
   const layerSupport = McpToolkitSupport.makeMcpTestBaseLayer({
     prefix: "t3-mcp-device-toolkit-test-",
@@ -461,7 +472,7 @@ describe("device targeting across hosts", () => {
     seedExtraThreads: Effect.Effect<
       void,
       SeedError,
-      ProjectionStore.ProjectionStoreV2
+      ProjectionStore.ProjectionStoreV2 | EventSink.EventSinkV2
     > = Effect.void,
   ) => {
     const opened: Array<{ hostId: string; deviceId: string }> = [];

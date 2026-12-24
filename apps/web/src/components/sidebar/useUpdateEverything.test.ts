@@ -43,6 +43,11 @@ vi.mock("~/state/environments", () => ({
   }),
 }));
 vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: () => vi.fn() }));
+vi.mock("~/state/npmRelease", () => ({
+  npmReleaseAtom: () => {
+    throw new Error("Planning these updates must not query the npm registry");
+  },
+}));
 vi.mock("~/state/server", () => ({
   serverEnvironment: { stageServerUpdate: {} },
   environmentUpdateStatesAtom: () => fixtures.machines.map((machine) => machine.updateState),
