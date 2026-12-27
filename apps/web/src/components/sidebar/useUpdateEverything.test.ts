@@ -33,6 +33,9 @@ vi.mock("~/branding", () => ({
   },
 }));
 vi.mock("~/env", () => ({ isElectron: true }));
+vi.mock("~/state/desktopUpdate", () => ({
+  useRunningAppVersion: () => (fixtures.uses2codeFeed ? "1.0.162" : "0.0.50"),
+}));
 vi.mock("~/state/environments", () => ({
   useEnvironments: () => ({
     environments: fixtures.machines.map((machine) => ({
@@ -57,6 +60,7 @@ vi.mock("~/state/session", () => ({
 }));
 vi.mock("../ProviderUpdatesAction", () => ({
   useProviderUpdates: () => ({ machines: [], updateAll: async () => [] }),
+  useUncheckedProvidersNote: () => null,
 }));
 vi.mock("../ServerUpdateAction", () => ({
   canUpdateServer: () => true,

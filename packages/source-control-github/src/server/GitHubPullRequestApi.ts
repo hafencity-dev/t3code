@@ -678,6 +678,8 @@ export class GitHubPullRequestApi extends Context.Service<
       readonly query?: string | undefined;
       readonly cursor?: ProviderListCursor | undefined;
       readonly filters?: PullRequestListFilters | undefined;
+      /** Whether search covers the repository, asked only when search finds nothing in it. */
+      readonly searchCovers?: Effect.Effect<boolean, GitHubPullRequestApiError> | undefined;
     }) => Effect.Effect<GitHubPullRequestListBatch, GitHubPullRequestApiError>;
 
     readonly searchPullRequests: (input: {
@@ -1646,7 +1648,7 @@ export const make = Effect.gen(function* () {
     input: RestReadInput<A>,
   ) {
     const host = normalizeHost(input.host);
-    const { token, fingerprint } = yield* api.credential(host);
+    const { token, fingerprint, source } = yield* api.credential(host);
     const key = `${fingerprint}\0${host}\0${input.operation}\0${input.path}`;
     const previous = yield* Cache.get(validators, key);
     const response = yield* api
@@ -1661,6 +1663,7 @@ export const make = Effect.gen(function* () {
           host,
           token,
           credentialFingerprint: fingerprint,
+          ...(source === undefined ? {} : { source }),
         }),
       );
     if (response.status === 304 && Option.isSome(previous)) {
@@ -2653,7 +2656,12 @@ export const make = Effect.gen(function* () {
       const listed = read(true).pipe(
         Effect.matchEffect({
           onSuccess: (batch) =>
-            batch.items.length > 0 || !listingServes ? Effect.succeed(batch) : read(false),
+            batch.items.length > 0 || !listingServes
+              ? Effect.succeed(batch)
+              : (input.searchCovers ?? Effect.succeed(false)).pipe(
+                  Effect.orElseSucceed(() => false),
+                  Effect.flatMap((covered) => (covered ? Effect.succeed(batch) : read(false))),
+                ),
           onFailure: (error) =>
             listingServes && isGitHubServerError(error) ? read(false) : Effect.fail(error),
         }),
@@ -4248,21 +4256,23 @@ export const make = Effect.gen(function* () {
     }),
 
     updatePullRequest: Effect.fn("GitHubPullRequestApi.updatePullRequest")(function (input) {
-      return pullRequestNodeId({ ...input, operation: "updatePullRequest" }).pipe(
-        Effect.flatMap((pullRequestId) =>
-          client
-            .UpdatePullRequest({
-              pullRequestId,
-              ...(input.maintainerCanModify === undefined
-                ? {}
-                : { maintainerCanModify: input.maintainerCanModify }),
-              ...(input.title === undefined ? {} : { title: input.title }),
-              ...(input.body === undefined ? {} : { body: input.body }),
-            })
-            .pipe(graphql({ ...input, operation: "updatePullRequest" })),
-        ),
-        Effect.asVoid,
-      );
+      const { owner, name } = parseRepositorySelector(input.repository);
+      return api
+        .rest({
+          host: input.host,
+          operation: "updatePullRequest",
+          method: "PATCH",
+          path: `repos/${owner}/${name}/pulls/${input.number}`,
+          body: {
+            ...(input.maintainerCanModify === undefined
+              ? {}
+              : { maintainer_can_modify: input.maintainerCanModify }),
+            ...(input.title === undefined ? {} : { title: input.title }),
+            ...(input.body === undefined ? {} : { body: input.body }),
+          },
+          discardSuccessBody: true,
+        })
+        .pipe(Effect.asVoid);
     }),
 
     updateComment: Effect.fn("GitHubPullRequestApi.updateComment")(function (input) {

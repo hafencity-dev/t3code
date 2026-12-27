@@ -29,6 +29,9 @@
   "c7854618856ecd2f": ["バージョン ", ["version"], "。T3 Code はバックグラウンドで再試行します。ログ: ", ["logDir"]],
   "4f12f349194f1c68": "WSL バックエンドはまだ利用できません",
   "1d2cdba7f33a334f": "WSL バックエンドを起動できませんでした",
+  "98f22d2462790e6b": "ローカル環境をオフにしますか？",
+  "d477df43f982cd14": "バックグラウンドサービスがすでに実行中のため、T3 Code は独自のサーバーを起動できません。サービスは引き続き実行され、設定 → 環境 から接続できます。",
+  "ef38662af2745542": "オフにして開く",
   "8d0e24a49eef1cd1": "開発サーバーを確認してから、もう一度お試しください。",
   "84da4a267b180590": "このフォルダーに Web アプリをビルドしてください。index.html が現れるとウィンドウが再読み込みされます。",
   "248cca9d2ff58753": "カスタムフロントエンドを利用できません",
@@ -107,6 +110,7 @@
   "ed6261c81e85b1be": "ほかを隠す",
   "683ee862a8f20cb3": "すべてを表示",
   "3b81d07d6c446645": [["appName"], " を終了"],
+  "e7526290d42a763c": [["appName"], " を開く"],
   "0d91c5bf1f88e860": "ファイル",
   "3d4f5cfdfbc1ee83": "開発者ツールを閉じる",
   "2fc9e196cf9b50a6": "ウィンドウを閉じる",
@@ -164,6 +168,13 @@
   "c38ec1ad5100c82e": "手動更新が必要です",
   "50423d47fe8e463f": "このコピーでは更新をインストールできません。AppImage を直接実行するか、Ubuntu または Debian で .deb パッケージをインストールしてください。",
   "9836bb67559ddebc": "ダウンロードページを開く",
+  "13a5d65781a2ea03": ["The 2code background service is using this T3 home (PID ", ["pid"], ", port ", ["port"], "). Stop it with `", ["command"], "` and reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."],
+  "51e81d4b1e677b44": "バックグラウンドサービスなどの別の 2code サーバーがこのデータディレクトリを使用しているか、古いバックグラウンドサービスがこのディレクトリ用に設定されています。そのサーバーを停止するか、`t3 update` を試してください。古いランチャーが更新できない場合は、`t3 service uninstall` を実行し、必要に応じて最新の CLI から `t3 service install` で再インストールしてください。`t3` がない、または古い場合は `npx t3@latest` を使い、各コマンドにサービスの T3 ホームを指定した `--base-dir` を渡してください。その後、2code を開き直してください。別の T3CODE_HOME を設定して、実行中のサーバーとペアリングすることもできます。",
+  "dae75f61b415faf5": [
+    "Another 2code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `",
+    ["flag"],
+    "` to each command. Then reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."
+  ],
   "373dc31f47634e24": [
     "別の 2code サーバー (`t3 serve` や SSH 経由で起動したものなど) がこの T3 ホームを使用しています (PID ",
     ["pid"],
@@ -171,6 +182,11 @@
     ["port"],
     ")。別のマシンの 2code アプリが SSH 経由で起動した場合、そのアプリが再起動します。そのアプリで SSH 環境を削除するか切断するか、アプリを終了してください。その後サーバーを停止し、2code を開き直してください。別の T3CODE_HOME を設定して、実行中のサーバーとペアリングすることもできます。"
   ],
+  "74ecaf154e7b8fe1": "このデータディレクトリは使用できません",
+  "d76cbbee496b8bfe": ["The 2code background service is using this T3 home (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stop it with `", ["command"], "` and reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."],
+  "88cc7f7d073f410c": "今回の起動では Windows バックエンドを使用し、次回アプリの起動時に WSL を再試行します。",
+  "6d3e720818b5f33a": ["2code ", ["version"], " が現在利用できる最新バージョンです。"],
+  "13236162d39e498a": "2code を開けるように Windows バックエンドに切り替えます。WSL ディストリビューションを修正したら、設定 > 共有とアクセスで WSL バックエンドを再度有効にしてください。",
   "de41b16911348f90": [
     "別の 2code サーバー (`t3 serve` や SSH 経由で起動したものなど) がこの T3 ホームを使用しています (PID ",
     ["pid"],
@@ -179,17 +195,5 @@
     "、バージョン ",
     ["version"],
     ")。別のマシンの 2code アプリが SSH 経由で起動した場合、そのアプリが再起動します。そのアプリで SSH 環境を削除するか切断するか、アプリを終了してください。その後サーバーを停止し、2code を開き直してください。別の T3CODE_HOME を設定して、実行中のサーバーとペアリングすることもできます。"
-  ],
-  "88cc7f7d073f410c": "今回の起動では Windows バックエンドを使用し、次回アプリの起動時に WSL を再試行します。",
-  "13a5d65781a2ea03": ["The 2code background service is using this T3 home (PID ", ["pid"], ", port ", ["port"], "). Stop it with `", ["command"], "` and reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."],
-  "13236162d39e498a": "2code を開けるように Windows バックエンドに切り替えます。WSL ディストリビューションを修正したら、設定 > 共有とアクセスで WSL バックエンドを再度有効にしてください。",
-  "51e81d4b1e677b44": "バックグラウンドサービスなどの別の 2code サーバーがこのデータディレクトリを使用しているか、古いバックグラウンドサービスがこのディレクトリ用に設定されています。そのサーバーを停止するか、`t3 update` を試してください。古いランチャーが更新できない場合は、`t3 service uninstall` を実行し、必要に応じて最新の CLI から `t3 service install` で再インストールしてください。`t3` がない、または古い場合は `npx t3@latest` を使い、各コマンドにサービスの T3 ホームを指定した `--base-dir` を渡してください。その後、2code を開き直してください。別の T3CODE_HOME を設定して、実行中のサーバーとペアリングすることもできます。",
-  "dae75f61b415faf5": [
-    "Another 2code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `",
-    ["flag"],
-    "` to each command. Then reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."
-  ],
-  "d76cbbee496b8bfe": ["The 2code background service is using this T3 home (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stop it with `", ["command"], "` and reopen 2code. You can also set a separate T3CODE_HOME and pair with the running server."],
-  "6d3e720818b5f33a": ["2code ", ["version"], " が現在利用できる最新バージョンです。"],
-  "74ecaf154e7b8fe1": "このデータディレクトリは使用できません"
+  ]
 }
